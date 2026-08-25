@@ -1,0 +1,81 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Job } from 'bull';
+import { Processor, Process } from '@nestjs/bull';
+
+import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from './notifications.service';
+import { TASK_REMINDER_JOB, TaskReminderJobData } from './types/task-reminder.job';
+
+/**
+ * Consumes jobs from the `notifications` Bull queue.
+ */
+@Processor('notifications')
+@Injectable()
+export class NotificationsProcessor {
+  private readonly logger = new Logger(NotificationsProcessor.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
+
+  /**
+   * Handles a due task reminder: reloads the task (it may have been
+   * completed or deleted since scheduling) and notifies the patient
+   * plus every linked family member.
+   *
+   * @param job - Bull job containing `{ taskId }`.
+   */
+  @Process(TASK_REMINDER_JOB)
+  async handleTaskReminder(job: Job<TaskReminderJobData>): Promise<void> {
+    const { taskId } = job.data;
+    this.logger.debug(`Processing ${job.id} for task ${taskId}`);
+
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        patient: {
+          include: {
+            user: { select: { id: true } },
+            familyMembers: {
+              include: { user: { select: { id: true } } },
+            },
+          },
+        },
+      },
+    });
+
+    if (!task) {
+      this.logger.warn(`Task ${taskId} no longer exists — reminder skipped`);
+      return;
+    }
+
+    if (task.done) {
+      this.logger.log(`Task "${task.title}" already done — reminder skipped`);
+      return;
+    }
+
+    const scheduledTime = task.scheduledAt.toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const title = 'Task reminder';
+    const body = `"${task.title}" (${task.category.toLowerCase()}) is scheduled for ${scheduledTime}. Don't forget!`;
+
+    const recipients = [
+      task.patient.user.id,
+      ...task.patient.familyMembers.map((member) => member.user.id),
+    ];
+
+    // De-duplicate in case the patient is also linked as family.
+    await Promise.all(
+      [...new Set(recipients)].map((userId) =>
+        this.notificationsService.sendPush(userId, title, body),
+      ),
+    );
+
+    this.logger.log(
+      `Reminder sent to ${recipients.length} recipient(s) for task ${taskId}`,
+    );
+  }
+}

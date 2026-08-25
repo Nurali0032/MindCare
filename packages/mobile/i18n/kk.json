@@ -1,0 +1,133 @@
+{
+  "app_name": "MindCare KZ",
+  "greeting": "Сәлеметсіз бе, {{name}}!",
+  "greeting_morning": "Қайырлы таң, {{name}}!",
+  "greeting_afternoon": "Қайырлы күн, {{name}}!",
+  "greeting_evening": "Қайырлы кеш, {{name}}!",
+  "date_format": "dd.MM.yyyy",
+  "date": {
+    "today": "{{weekday}}, {{day}} {{month}}",
+    "months": ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"],
+    "weekdays": ["жексенбі", "дүйсенбі", "сейсенбі", "сәрсенбі", "бейсенбі", "жұма", "сенбі"]
+  },
+  "time": {
+    "just_now": "Дәл қазір",
+    "minutes_ago": "{{minutes}} мин бұрын",
+    "hours_ago": "{{hours}} сағ бұрын"
+  },
+  "common": {
+    "loading": "Жүктелуде…",
+    "retry": "Қайталау",
+    "ok": "OK",
+    "close": "Жабу",
+    "empty": "Әзірше бос"
+  },
+  "actions": {
+    "done": "Орындалды",
+    "add": "Қосу",
+    "cancel": "Болдырмау",
+    "save": "Сақтау",
+    "call": "Қоңырау шалу",
+    "sos": "SOS"
+  },
+  "categories": {
+    "pill": "Дәрі",
+    "walk": "Серуен",
+    "meal": "Тамақ",
+    "other": "Басқа"
+  },
+  "repeat": {
+    "title": "Қайталау",
+    "once": "Бір рет",
+    "daily": "Күн сайын",
+    "weekly": "Апта сайын"
+  },
+  "screens": {
+    "dashboard": "Басты бет",
+    "tasks": "Тапсырмалар",
+    "contacts": "Контактілер",
+    "settings": "Параметрлер"
+  },
+  "tasks": {
+    "title": "Тапсырмалар",
+    "empty": "Тапсырмалар жоқ",
+    "mark_done": "Орындалды деп белгілеу",
+    "delete": "Жою",
+    "add_title": "Тапсырма атауы",
+    "more": "Қалған тапсырмалар: {{remaining}}",
+    "filter_all": "Барлығы",
+    "filter_today": "Бүгін",
+    "filter_done": "Орындалды",
+    "filter_missed": "Өткізілген"
+  },
+  "activity": {
+    "title": "Белсенділік",
+    "today": "Бүгін",
+    "yesterday": "Кеше",
+    "empty": "Оқиғалар жоқ"
+  },
+  "settings": {
+    "language": "Тіл",
+    "plan": "Жоспар: айына {{price}} ₸",
+    "logout": "Шығу"
+  },
+  "auth": {
+    "login_title": "Кіру",
+    "register_title": "Тіркелу",
+    "phone": "Телефон нөмірі",
+    "otp": "СМС коды",
+    "name": "Аты-жөні",
+    "send_code": "Код жіберу",
+    "resend_code": "Қайта жіберу",
+    "enter": "Кіру",
+    "edit_phone": "Нөмірді өзгерту",
+    "choose_role": "Рөліңізді таңдаңыз",
+    "register": "Тіркелу",
+    "role_patient": "Науқас",
+    "role_family": "Отбасы мүшесі",
+    "role_doctor": "Дәрігер"
+  },
+  "contacts": {
+    "title": "Хабарласу",
+    "family": "Отбасы",
+    "doctor": "Дәрігер"
+  },
+  "sos": {
+    "button": "🆘 SOS — шұғыл шақыру",
+    "confirm_title": "Шұғыл көмек шақыру ма?",
+    "confirm_message": "Біз сіздің жақыныңызға қоңырау шаламыз.",
+    "confirm": "Шақыру",
+    "no_contacts": "Контактілер табылмады"
+  },
+  "errors": {
+    "network_error": "Интернет байланысы жоқ. Қайта көріңіз.",
+    "auth_error": "Кіру деректері дұрыс емес.",
+    "location_denied": "Геолокацияға рұқсат берілмеген.",
+    "server_error": "Сервер қатесі. Кейінірек көріңіз.",
+    "unexpected": "Бір нәрсе дұрыс болмады. Әрекетті қайталаңыз.",
+    "phone_exists": "Бұл нөмір тіркелген. Кіру бетін қолданыңыз.",
+    "rate_limited": "Тым көп әрекет. Біраз уақыттан кейін көріңіз."
+  },
+  "notifications": {
+    "task_reminder": "Ұмытпаңыз: {{title}}",
+    "location_update": "{{name}} орналасқан жерін өзгертті"
+  },
+  "status": {
+    "online": "Желіде",
+    "offline": "Желіден тыс"
+  },
+  "location": {
+    "unavailable": "Орналасу қолжетімсіз"
+  },
+  "patients": {
+    "select": "Науқасты таңдау"
+  },
+  "create": {
+    "title": "Жаңа тапсырма",
+    "category": "Санат",
+    "date": "Күні",
+    "time": "Уақыты",
+    "error_required": "Атауы мен уақытын толтырыңыз",
+    "saved": "Тапсырма сақталды"
+  }
+}

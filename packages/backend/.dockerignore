@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+logs
+.git
+.gitignore
+.env
+.env.local
+.env.*.local
+*.md
+Dockerfile
+docker-compose.yml
+.turbo
+.vscode
+.idea

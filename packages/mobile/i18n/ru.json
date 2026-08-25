@@ -1,0 +1,133 @@
+{
+  "app_name": "MindCare KZ",
+  "greeting": "Здравствуйте, {{name}}!",
+  "greeting_morning": "Доброе утро, {{name}}!",
+  "greeting_afternoon": "Добрый день, {{name}}!",
+  "greeting_evening": "Добрый вечер, {{name}}!",
+  "date_format": "dd.MM.yyyy",
+  "date": {
+    "today": "{{weekday}}, {{day}} {{month}}",
+    "months": ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"],
+    "weekdays": ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"]
+  },
+  "time": {
+    "just_now": "Только что",
+    "minutes_ago": "{{minutes}} мин назад",
+    "hours_ago": "{{hours}} ч назад"
+  },
+  "common": {
+    "loading": "Загрузка…",
+    "retry": "Повторить",
+    "ok": "OK",
+    "close": "Закрыть",
+    "empty": "Пока пусто"
+  },
+  "actions": {
+    "done": "Готово",
+    "add": "Добавить",
+    "cancel": "Отмена",
+    "save": "Сохранить",
+    "call": "Позвонить",
+    "sos": "SOS"
+  },
+  "categories": {
+    "pill": "Лекарство",
+    "walk": "Прогулка",
+    "meal": "Приём пищи",
+    "other": "Другое"
+  },
+  "repeat": {
+    "title": "Повторение",
+    "once": "Однократно",
+    "daily": "Ежедневно",
+    "weekly": "Еженедельно"
+  },
+  "screens": {
+    "dashboard": "Главная",
+    "tasks": "Задачи",
+    "contacts": "Контакты",
+    "settings": "Настройки"
+  },
+  "tasks": {
+    "title": "Задачи",
+    "empty": "Задач пока нет",
+    "mark_done": "Отметить выполненной",
+    "delete": "Удалить",
+    "add_title": "Название задачи",
+    "more": "Осталось задач: {{remaining}}",
+    "filter_all": "Все",
+    "filter_today": "Сегодня",
+    "filter_done": "Выполнены",
+    "filter_missed": "Пропущены"
+  },
+  "activity": {
+    "title": "Активность",
+    "today": "Сегодня",
+    "yesterday": "Вчера",
+    "empty": "Событий пока нет"
+  },
+  "settings": {
+    "language": "Язык",
+    "plan": "Тариф: {{price}} ₸ в месяц",
+    "logout": "Выйти"
+  },
+  "auth": {
+    "login_title": "Вход",
+    "register_title": "Регистрация",
+    "phone": "Номер телефона",
+    "otp": "Код из SMS",
+    "name": "Имя",
+    "send_code": "Отправить код",
+    "resend_code": "Отправить код повторно",
+    "enter": "Войти",
+    "edit_phone": "Изменить номер",
+    "choose_role": "Выберите роль",
+    "register": "Зарегистрироваться",
+    "role_patient": "Пациент",
+    "role_family": "Родственник",
+    "role_doctor": "Врач"
+  },
+  "contacts": {
+    "title": "Позвонить",
+    "family": "Семья",
+    "doctor": "Врач"
+  },
+  "sos": {
+    "button": "🆘 SOS — экстренный вызов",
+    "confirm_title": "Вызвать экстренную помощь?",
+    "confirm_message": "Мы позвоним вашему близкому.",
+    "confirm": "Вызвать",
+    "no_contacts": "Контакты не найдены"
+  },
+  "errors": {
+    "network_error": "Нет подключения к интернету. Попробуйте ещё раз.",
+    "auth_error": "Неверный номер или код.",
+    "location_denied": "Доступ к геолокации запрещён.",
+    "server_error": "Ошибка сервера. Попробуйте позже.",
+    "unexpected": "Что-то пошло не так. Попробуйте ещё раз.",
+    "phone_exists": "Этот номер уже зарегистрирован. Войдите.",
+    "rate_limited": "Слишком много попыток. Попробуйте позже."
+  },
+  "notifications": {
+    "task_reminder": "Не забудьте: {{title}}",
+    "location_update": "{{name}} сменил местоположение"
+  },
+  "status": {
+    "online": "Онлайн",
+    "offline": "Офлайн"
+  },
+  "location": {
+    "unavailable": "Местоположение недоступно"
+  },
+  "patients": {
+    "select": "Выберите пациента"
+  },
+  "create": {
+    "title": "Новая задача",
+    "category": "Категория",
+    "date": "Дата",
+    "time": "Время",
+    "error_required": "Заполните название и время",
+    "saved": "Задача сохранена"
+  }
+}

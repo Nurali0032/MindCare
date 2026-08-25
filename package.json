@@ -1,0 +1,14 @@
+{
+  "name": "mindcare",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "backend": "npm run start:dev -w packages/backend",
+    "mobile": "npm start -w packages/mobile"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

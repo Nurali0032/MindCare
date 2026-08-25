@@ -1,0 +1,169 @@
+// ─────────────────────────────────────────────────────────────
+// MindCare KZ — Prisma schema
+// PostgreSQL data model for patients, family, doctors, tasks,
+// locations, activity feed and notifications.
+// ─────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Enums ─────────────────────────────────────────────────────
+
+enum Role {
+  PATIENT
+  FAMILY
+  DOCTOR
+}
+
+enum RepeatType {
+  NONE
+  DAILY
+  WEEKLY
+}
+
+enum TaskCategory {
+  PILL
+  WALK
+  MEAL
+  OTHER
+}
+
+enum Language {
+  kk
+  ru
+  en
+}
+
+/// Relation of a family member to the patient.
+enum Relation {
+  son
+  daughter
+  spouse
+  other
+}
+
+/// Types of events written to the patient activity feed.
+enum ActivityType {
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_DONE
+  TASK_DELETED
+  CALL_MADE
+  LOCATION_UPDATE
+}
+
+// ── Models ────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  phone        String   @unique // unique constraint creates a btree index on phone
+  role         Role
+  language     Language @default(ru)
+  passwordHash String? // optional: OTP-first auth; bcrypt hash stored when a password is set
+  refreshToken String? // sha256 hash of the currently valid refresh token
+  otpCode      String? // sha256 hash of the active OTP code (login flow)
+  otpExpiresAt DateTime?
+  otpAttempts  Int      @default(0) // failed verifications for the current OTP
+  fcmToken     String? // Firebase device token (push notifications)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  patientProfile Patient?
+  familyMembers  FamilyMember[]
+  tasksCreated   Task[]
+  notifications  Notification[]
+}
+
+model Patient {
+  id     String  @id @default(uuid())
+  userId String  @unique
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  familyMembers  FamilyMember[]
+  tasks          Task[]
+  locations      Location[]
+  activityEvents ActivityEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model FamilyMember {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientId String
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  relation  Relation @default(other)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, patientId]) // a user can be linked to a patient only once
+  @@index([patientId])
+}
+
+model Task {
+  id          String       @id @default(uuid())
+  title       String       @db.VarChar(100)
+  category    TaskCategory @default(OTHER)
+  scheduledAt DateTime
+  repeat      RepeatType   @default(NONE)
+  done        Boolean      @default(false)
+  doneAt      DateTime?
+  patientId   String
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User         @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([patientId, scheduledAt])
+  @@index([patientId, done])
+}
+
+model Location {
+  id         String   @id @default(uuid())
+  patientId  String
+  patient    Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  lat        Float
+  lng        Float
+  accuracy   Float?
+  recordedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([patientId, createdAt])
+  @@index([patientId, recordedAt])
+}
+
+model ActivityEvent {
+  id          String       @id @default(uuid())
+  patientId   String
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  type        ActivityType
+  description String
+  metadata    Json?
+  createdAt   DateTime     @default(now())
+
+  @@index([patientId, createdAt])
+  @@index([patientId, type, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  read      Boolean  @default(false)
+  sentAt    DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([userId, sentAt])
+  @@index([userId, read])
+}

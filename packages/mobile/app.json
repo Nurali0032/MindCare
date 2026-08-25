@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "MindCare KZ",
+    "slug": "mindcare-kz",
+    "version": "1.0.0",
+    "scheme": "mindcare",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F8F5F0",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "kz.mindcare.app"
+    },
+    "android": {
+      "package": "kz.mindcare.app",
+      "softwareKeyboardLayoutMode": "pan",
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MindCare KZ uses your location to share it with your family."
+        }
+      ],
+      "expo-asset",
+      "@react-native-community/datetimepicker",
+      "expo-audio",
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#2D6A4F"
+        }
+      ]
+    ]
+  }
+}
