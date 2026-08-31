@@ -14,14 +14,14 @@ export class UpdateLocationDto {
   @IsNumber()
   @Min(-90)
   @Max(90)
-  lat!: number;
+  latitude!: number;
 
   /** Longitude in decimal degrees. */
   @ApiProperty({ example: 71.4491, minimum: -180, maximum: 180 })
   @IsNumber()
   @Min(-180)
   @Max(180)
-  lng!: number;
+  longitude!: number;
 
   /** GPS accuracy radius in metres. */
   @ApiPropertyOptional({ example: 12.5, minimum: 0 })

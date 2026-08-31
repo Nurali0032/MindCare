@@ -11,6 +11,41 @@ export const taskKeys = {
   byPatient: (patientId: string) => [...taskKeys.all, patientId] as const,
 };
 
+/**
+ * Raw task row as returned by the backend (Prisma field names:
+ * `done`, `repeat`). Normalized below into the mobile `Task` contract.
+ */
+interface BackendTask {
+  id: string;
+  patientId: string;
+  title: string;
+  category: Task['category'];
+  repeat: Task['repeatType'];
+  scheduledAt: string;
+  done: boolean;
+  doneAt?: string | null;
+  createdById: string;
+  createdAt: string;
+}
+
+function normalizeTask(raw: BackendTask): Task {
+  return {
+    ...raw,
+    isDone: raw.done,
+    repeatType: raw.repeat,
+  };
+}
+
+function toCreateTaskBody(payload: CreateTaskPayload): Record<string, unknown> {
+  return {
+    patientId: payload.patientId,
+    title: payload.title,
+    category: payload.category,
+    repeatType: payload.repeatType,
+    scheduledAt: payload.scheduledAt,
+  };
+}
+
 interface MutationVariablesBase {
   patientId: string;
 }
@@ -35,8 +70,8 @@ export function useTasks(patientId: string | undefined) {
       if (!patientId) {
         throw new Error('patientId is required');
       }
-      const { data } = await apiClient.get<Task[]>(`/tasks/${patientId}`);
-      return data;
+      const { data } = await apiClient.get<BackendTask[]>(`/tasks/${patientId}`);
+      return data.map(normalizeTask);
     },
     enabled: patientId !== undefined && patientId.length > 0,
   });
@@ -47,8 +82,10 @@ export function useCreateTask() {
 
   return useMutation<Task, Error, CreateTaskPayload>({
     mutationFn: async (payload) => {
-      const { data } = await apiClient.post<Task>('/tasks', payload);
-      return data;
+      // Backend field names differ (`repeatType` accepted, `description`
+      // not modelled) — send exactly what CreateTaskDto validates.
+      const { data } = await apiClient.post<Task>('/tasks', toCreateTaskBody(payload));
+      return normalizeTask(data as unknown as BackendTask);
     },
     onSuccess: (created) => {
       void queryClient.invalidateQueries({
@@ -63,8 +100,8 @@ export function useMarkTaskDone() {
 
   return useMutation<Task, Error, MarkTaskDoneVariables, TaskMutationContext>({
     mutationFn: async ({ taskId }) => {
-      const { data } = await apiClient.patch<Task>(`/tasks/${taskId}/done`);
-      return data;
+      const { data } = await apiClient.patch<BackendTask>(`/tasks/${taskId}/done`);
+      return normalizeTask(data);
     },
     onMutate: async ({ patientId, taskId }) => {
       const queryKey = taskKeys.byPatient(patientId);

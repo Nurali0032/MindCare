@@ -39,6 +39,7 @@
   "repeat": {
     "title": "Repeat",
     "once": "Once",
+    "none": "Once",
     "daily": "Daily",
     "weekly": "Weekly"
   },
@@ -97,12 +98,15 @@
     "confirm_title": "Call for emergency help?",
     "confirm_message": "We will call your family member.",
     "confirm": "Call",
-    "no_contacts": "No contacts found"
+    "no_contacts": "No contacts found",
+    "alert_sent": "Emergency alert sent to your care circle",
+    "alert_failed": "Could not send the emergency alert"
   },
   "errors": {
     "network_error": "No internet connection. Please try again.",
     "auth_error": "Invalid phone number or code.",
     "location_denied": "Location permission denied.",
+    "location_connection": "Live location connection lost. Retrying…",
     "server_error": "Server error. Please try again later.",
     "unexpected": "Something went wrong. Please try again.",
     "phone_exists": "This phone number is already registered. Please sign in.",

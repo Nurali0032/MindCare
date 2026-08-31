@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   COLORS,
+  CONTENT_MAX_WIDTH,
   FONTS,
   OTP_LENGTH,
   PHONE_NATIONAL_LENGTH,
@@ -22,13 +24,14 @@ import {
   SPACING,
   SIZES,
 } from '../../constants';
+import { moderateScale } from '../../utils/responsive';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { showToast } from '../../components/Toast';
 import { useLogin, useSendOtp } from '../../api/hooks/useAuth';
 import { formatNationalPhone, normalizePhone } from '../../utils/format';
 import type { AuthStackParamList } from '../../navigation/types';
 
-const OTP_BOX_SIZE = 56;
+const OTP_BOX_SIZE = moderateScale(56);
 const OTP_BOX_BORDER_WIDTH = 2;
 const PHONE_INPUT_MAX_LENGTH = 13;
 
@@ -214,6 +217,7 @@ export function LoginScreen({ navigation }: LoginScreenProps): JSX.Element {
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
@@ -315,6 +319,7 @@ export function LoginScreen({ navigation }: LoginScreenProps): JSX.Element {
           <Text style={styles.link}>{t('auth.register_title')}</Text>
         </Pressable>
       </ScrollView>
+      </SafeAreaView>
     </KeyboardAvoidingView>
   );
 }
@@ -324,10 +329,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  safeArea: {
+    flex: 1,
+  },
   scroll: {
     flexGrow: 1,
     justifyContent: 'center',
     padding: SPACING.LG,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   brand: {
     fontSize: FONTS.XXL,
@@ -360,7 +371,7 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     letterSpacing: 1,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.background,
+    borderColor: COLORS.border,
   },
   inputDisabled: {
     backgroundColor: COLORS.background,
@@ -376,7 +387,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS.MD,
     borderBottomLeftRadius: RADIUS.MD,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.background,
+    borderColor: COLORS.border,
     borderRightWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
@@ -426,7 +437,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: COLORS.text,
     borderWidth: OTP_BOX_BORDER_WIDTH,
-    borderColor: COLORS.background,
+    borderColor: COLORS.border,
   },
   otpBoxFocused: {
     borderColor: COLORS.primary,

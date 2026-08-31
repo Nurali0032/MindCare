@@ -176,6 +176,10 @@ src/
 | PATCH | `/notifications/read-all` | JWT | Mark all read |
 | GET | `/activity/:patientId` | JWT | Activity feed (`?page=&limit=`) |
 | GET | `/activity/:patientId/stats?date=` | JWT | Daily stats |
+| POST | `/safezone/:patientId/soft-notification-response` | PATIENT | Answer SafeZone check-in (`OKAY` / `NEED_HELP`) |
+| GET | `/doctor/patients/:patientId/wandering-summary?days=30` | DOCTOR | Approved-link wandering/offline event summary |
+| PATCH | `/doctor/patients/:patientId/risk-level` | DOCTOR | Set manual `LOW` / `MODERATE` / `HIGH` risk level |
+| GET | `/analytics/overview?days=30` | JWT + admin allow-list | Aggregate, PII-free research overview |
 | GET | `/health` | – | Liveness probe |
 
 All responses use uniform envelopes:

@@ -22,8 +22,10 @@ import MapView from 'react-native-maps';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   COLORS,
+  CONTENT_MAX_WIDTH,
   FONTS,
   MAP_EDGE_PADDING,
   MAP_HEIGHT,
@@ -45,19 +47,14 @@ import { FabButton } from '../../components/FAB';
 import { PatientLocationMarker } from '../../components/PatientLocationMarker';
 import type { ActivityEvent, Location as LocationPoint } from '../../types';
 import type { FamilyTabParamList } from '../../navigation/types';
+import { navigationRef } from '../../navigation/navigationRef';
 
-type DashboardScreenProps = BottomTabScreenProps<
-  FamilyTabParamList,
-  'Dashboard'
->;
+type DashboardScreenProps = BottomTabScreenProps<FamilyTabParamList, 'Dashboard'>;
 
-function pickLatestLocation(
-  items: LocationPoint[],
-): LocationPoint | undefined {
+function pickLatestLocation(items: LocationPoint[]): LocationPoint | undefined {
   return items.reduce<LocationPoint | undefined>(
     (latest, item) =>
-      latest === undefined ||
-      new Date(item.recordedAt) > new Date(latest.recordedAt)
+      latest === undefined || new Date(item.recordedAt) > new Date(latest.recordedAt)
         ? item
         : latest,
     undefined,
@@ -72,6 +69,7 @@ interface DashboardHeaderProps {
   hasFeedError: boolean;
   onRetry: () => void;
   eventCount: number;
+  onOpenSafeZone: () => void;
 }
 
 const DashboardHeader = memo(function DashboardHeader({
@@ -82,6 +80,7 @@ const DashboardHeader = memo(function DashboardHeader({
   hasFeedError,
   onRetry,
   eventCount,
+  onOpenSafeZone,
 }: DashboardHeaderProps): JSX.Element {
   const { t } = useTranslation();
   return (
@@ -91,15 +90,19 @@ const DashboardHeader = memo(function DashboardHeader({
           {patientName}
         </Text>
         <View style={[styles.badge, !isOnline && styles.badgeOffline]}>
-          <View
-            style={[styles.badgeDot, !isOnline && styles.badgeDotOffline]}
-          />
-          <Text
-            style={[styles.badgeLabel, !isOnline && styles.badgeLabelOffline]}
-          >
+          <View style={[styles.badgeDot, !isOnline && styles.badgeDotOffline]} />
+          <Text style={[styles.badgeLabel, !isOnline && styles.badgeLabelOffline]}>
             {isOnline ? t('status.online') : t('status.offline')}
           </Text>
         </View>
+        <Pressable
+          onPress={onOpenSafeZone}
+          style={styles.safeZoneButton}
+          accessibilityRole="button"
+          accessibilityLabel="Adjust SafeZone"
+        >
+          <Ionicons name="shield-checkmark-outline" size={22} color={COLORS.primary} />
+        </Pressable>
       </View>
 
       {latestLocation !== undefined ? (
@@ -187,8 +190,7 @@ export function DashboardScreen(_props: DashboardScreenProps): JSX.Element {
       return false;
     }
     return (
-      Date.now() - new Date(latestLocation.recordedAt).getTime() <
-      ONLINE_WINDOW_MS
+      Date.now() - new Date(latestLocation.recordedAt).getTime() < ONLINE_WINDOW_MS
     );
   }, [latestLocation]);
 
@@ -229,10 +231,7 @@ export function DashboardScreen(_props: DashboardScreenProps): JSX.Element {
   const openTaskModal = useCallback(() => setIsTaskModalVisible(true), []);
   const closeTaskModal = useCallback(() => setIsTaskModalVisible(false), []);
 
-  const eventKeyExtractor = useCallback(
-    (item: ActivityEvent) => item.id,
-    [],
-  );
+  const eventKeyExtractor = useCallback((item: ActivityEvent) => item.id, []);
 
   const renderEvent = useCallback(
     ({ item, index }: ListRenderItemInfo<ActivityEvent>) => (
@@ -271,6 +270,9 @@ export function DashboardScreen(_props: DashboardScreenProps): JSX.Element {
             hasFeedError={activityQuery.isError}
             onRetry={handleRetryAll}
             eventCount={events.length}
+            onOpenSafeZone={() => {
+              if (patientId) navigationRef.navigate('SafeZoneSetup', { patientId });
+            }}
           />
         }
         refreshControl={
@@ -286,14 +288,11 @@ export function DashboardScreen(_props: DashboardScreenProps): JSX.Element {
   }
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <ErrorBoundary>{content}</ErrorBoundary>
       {patientId !== undefined && patientId.length > 0 && (
         <>
-          <FabButton
-            onPress={openTaskModal}
-            accessibilityLabel={t('actions.add')}
-          />
+          <FabButton onPress={openTaskModal} accessibilityLabel={t('actions.add')} />
           <CreateTaskModal
             visible={isTaskModalVisible}
             patientId={patientId}
@@ -301,7 +300,7 @@ export function DashboardScreen(_props: DashboardScreenProps): JSX.Element {
           />
         </>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -316,6 +315,9 @@ const styles = StyleSheet.create({
   listContent: {
     padding: SPACING.LG,
     paddingBottom: SIZES.FAB_SIZE + SPACING.XL * 2,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   headerCard: {
     flexDirection: 'row',
@@ -360,6 +362,14 @@ const styles = StyleSheet.create({
   },
   badgeLabelOffline: {
     color: COLORS.textSecondary,
+  },
+  safeZoneButton: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.FULL,
+    backgroundColor: COLORS.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   mapCard: {
     height: MAP_HEIGHT,

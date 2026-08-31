@@ -2,6 +2,52 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../client';
 import type { Patient } from '../../types';
 
+interface LinkedPatientProfile {
+  id: string;
+  riskLevel?: Patient['riskLevel'];
+  consentStatus?: Patient['consentStatus'];
+  createdAt: string;
+  user?: { name?: string; phone?: string };
+}
+
+interface MeResponse {
+  name?: string;
+  phone?: string;
+  patientProfile?: LinkedPatientProfile | null;
+  familyMembers?: Array<{
+    status?: string;
+    patientId: string;
+    patient?: LinkedPatientProfile;
+  }>;
+}
+
+function toPatient(profile: LinkedPatientProfile): Patient {
+  return {
+    id: profile.id,
+    name: profile.user?.name ?? '',
+    phone: profile.user?.phone,
+    riskLevel: profile.riskLevel ?? 'LOW',
+    consentStatus: profile.consentStatus,
+    familyMembers: [],
+    createdAt: profile.createdAt,
+  };
+}
+
+async function fetchApprovedPatients(): Promise<Patient[]> {
+  const { data } = await apiClient.get<MeResponse>('/users/me');
+  if (data.patientProfile) {
+    return [
+      toPatient({
+        ...data.patientProfile,
+        user: { name: data.name, phone: data.phone },
+      }),
+    ];
+  }
+  return (data.familyMembers ?? [])
+    .filter((link) => link.status === 'APPROVED' && link.patient !== undefined)
+    .map((link) => toPatient(link.patient as LinkedPatientProfile));
+}
+
 export const patientKeys = {
   all: ['patients'] as const,
   detail: (patientId: string) => [...patientKeys.all, patientId] as const,
@@ -16,8 +62,12 @@ export function usePatient(patientId: string | undefined) {
       if (!patientId) {
         throw new Error('patientId is required');
       }
-      const { data } = await apiClient.get<Patient>(`/patients/${patientId}`);
-      return data;
+      const patients = await fetchApprovedPatients();
+      const patient = patients.find((item) => item.id === patientId);
+      if (!patient) {
+        throw new Error('Patient not found in approved links');
+      }
+      return patient;
     },
     enabled: patientId !== undefined && patientId.length > 0,
   });
@@ -27,13 +77,8 @@ export function usePatients(patientIds: string[]) {
   return useQuery<Patient[], Error>({
     queryKey: patientKeys.listByIds(patientIds),
     queryFn: async () => {
-      const responses = await Promise.all(
-        patientIds.map(async (id) => {
-          const { data } = await apiClient.get<Patient>(`/patients/${id}`);
-          return data;
-        }),
-      );
-      return responses;
+      const patients = await fetchApprovedPatients();
+      return patients.filter((patient) => patientIds.includes(patient.id));
     },
     enabled: patientIds.length > 0,
   });

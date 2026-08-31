@@ -6,10 +6,12 @@ import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { UsersModule } from '../users/users.module';
 
 /**
  * Authentication feature module. Registers the JWT strategy
  * and exports `AuthService` for other modules if needed.
+ * UsersModule provides link resolution for auth responses.
  */
 @Module({
   imports: [
@@ -23,6 +25,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
         },
       }),
     }),
+    UsersModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy],

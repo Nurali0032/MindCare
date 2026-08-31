@@ -4,9 +4,16 @@ export type UserRole = 'PATIENT' | 'FAMILY' | 'DOCTOR';
 
 export type Language = (typeof LANGUAGES)[number];
 
-export type RepeatType = 'ONCE' | 'DAILY' | 'WEEKLY';
+/** Matches backend Prisma enum `RepeatType` ('NONE' = one-off task). */
+export type RepeatType = 'NONE' | 'DAILY' | 'WEEKLY';
+
+export type Plan = 'free' | 'premium';
 
 export type TaskCategory = 'PILL' | 'WALK' | 'MEAL' | 'OTHER';
+
+export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH';
+
+export type ConsentStatus = 'PATIENT' | 'GUARDIAN' | 'REVOKED';
 
 export type ActivityEventType =
   | 'TASK_CREATED'
@@ -14,7 +21,11 @@ export type ActivityEventType =
   | 'TASK_MISSED'
   | 'LOCATION_CHANGED'
   | 'SOS_TRIGGERED'
-  | 'REMINDER_SENT';
+  | 'REMINDER_SENT'
+  | 'ZONE_EXIT'
+  | 'ZONE_EXIT_ESCALATED'
+  | 'DEVICE_OFFLINE'
+  | 'ACKNOWLEDGED_BY_PATIENT';
 
 export interface User {
   id: string;
@@ -24,6 +35,8 @@ export interface User {
   language: Language;
   linkedPatientId?: string;
   linkedPatientIds?: string[];
+  /** Freemium plan — gates premium features client-side. */
+  plan?: Plan;
   avatarUrl?: string;
   createdAt: string;
 }
@@ -44,8 +57,35 @@ export interface Patient {
   birthDate?: string;
   address?: string;
   avatarUrl?: string;
+  riskLevel: RiskLevel;
+  consentStatus?: ConsentStatus;
   familyMembers: FamilyMember[];
   createdAt: string;
+}
+
+export interface SafeZone {
+  id: string;
+  patientId: string;
+  centerLat: number;
+  centerLng: number;
+  radiusMeters: number;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WanderingCounts {
+  zoneExit: number;
+  zoneExitEscalated: number;
+  sosTriggered: number;
+  deviceOffline: number;
+}
+
+export interface WanderingSummary {
+  window: { days: number; from: string; to: string };
+  counts: WanderingCounts;
+  eventsByWeek: Array<WanderingCounts & { weekStart: string }>;
 }
 
 export interface Task {

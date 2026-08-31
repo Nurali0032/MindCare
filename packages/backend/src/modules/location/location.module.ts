@@ -6,6 +6,7 @@ import { ActivityModule } from '../activity/activity.module';
 import { UsersModule } from '../users/users.module';
 import { LocationController } from './location.controller';
 import { LocationGateway } from './location.gateway';
+import { LocationRetentionCron } from './location-retention.cron';
 import { LocationService } from './location.service';
 
 /**
@@ -26,6 +27,6 @@ import { LocationService } from './location.service';
     }),
   ],
   controllers: [LocationController],
-  providers: [LocationGateway, LocationService],
+  providers: [LocationGateway, LocationService, LocationRetentionCron],
 })
 export class LocationModule {}

@@ -11,8 +11,18 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import { COLORS, FONTS, PLAN_PRICE, RADIUS, SPACING, SIZES } from '../../constants';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  COLORS,
+  CONTENT_MAX_WIDTH,
+  FONTS,
+  PLAN_PRICE,
+  RADIUS,
+  SPACING,
+  SIZES,
+} from '../../constants';
 import { useAuthStore } from '../../store/useAuthStore';
+import { unregisterPushTokenOnBackend } from '../../api/push';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import type { UserRole } from '../../types';
@@ -42,6 +52,7 @@ export function SettingsScreen(_props: SettingsScreenProps): JSX.Element {
           text: t('settings.logout'),
           style: 'destructive',
           onPress: () => {
+            void unregisterPushTokenOnBackend().catch(() => undefined);
             logout();
             void queryClient.clear();
           },
@@ -52,7 +63,7 @@ export function SettingsScreen(_props: SettingsScreenProps): JSX.Element {
   }, [t, user?.name, logout, queryClient]);
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <Text style={styles.header}>{t('screens.settings')}</Text>
       <ErrorBoundary>
         <ScrollView
@@ -91,7 +102,7 @@ export function SettingsScreen(_props: SettingsScreenProps): JSX.Element {
           </Pressable>
         </ScrollView>
       </ErrorBoundary>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -100,6 +111,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: SPACING.LG,
+    paddingTop: SPACING.XS,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+  },
   header: {
     fontSize: FONTS.XL,
     fontWeight: 'bold',
@@ -107,13 +128,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.LG,
     paddingTop: SPACING.XL,
     paddingBottom: SPACING.MD,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: SPACING.LG,
-    paddingTop: SPACING.XS,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   card: {
     backgroundColor: COLORS.white,

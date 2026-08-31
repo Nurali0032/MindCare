@@ -9,9 +9,9 @@ export class LoginDto {
   @IsString()
   phone!: string;
 
-  /** 4-digit one-time code received via SMS. */
-  @ApiProperty({ minLength: 4, maxLength: 4, example: '1234' })
+  /** 6-digit one-time code received via SMS. */
+  @ApiProperty({ minLength: 6, maxLength: 6, example: '123456' })
   @IsString()
-  @Length(4, 4, { message: 'OTP must be exactly 4 digits' })
+  @Length(6, 6, { message: 'OTP must be exactly 6 digits' })
   otp!: string;
 }

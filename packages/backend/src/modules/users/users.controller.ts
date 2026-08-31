@@ -1,9 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
@@ -55,12 +58,58 @@ export class UsersController {
     return { saved: true };
   }
 
+  /** Clears the device token so the user stops receiving push notifications. */
+  @Delete('me/fcm-token')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Remove Firebase device token (e.g. on logout)' })
+  async removeFcmToken(
+    @CurrentUser('id') userId: string,
+  ): Promise<{ removed: true }> {
+    await this.usersService.clearFcmToken(userId);
+    return { removed: true };
+  }
+
   /** Links the current user (family member) to an existing patient. */
   @Post('link-patient')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Link to an existing patient by phone number' })
+  @ApiOperation({
+    summary: 'Request a link to an existing patient by phone (patient must approve)',
+  })
   async linkPatient(@CurrentUser('id') userId: string, @Body() dto: LinkPatientDto) {
     return this.usersService.linkPatient(userId, dto);
+  }
+
+  /** Lists pending link requests addressed to the current PATIENT. */
+  @Get('link-requests')
+  @Roles(Role.PATIENT)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'List my pending family link requests (PATIENT only)' })
+  async linkRequests(@CurrentUser('id') userId: string) {
+    return this.usersService.getLinkRequests(userId);
+  }
+
+  /** Patient approves a pending link request. */
+  @Post('link-requests/:id/approve')
+  @Roles(Role.PATIENT)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Approve a family link request (PATIENT only)' })
+  async approveLink(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) requestId: string,
+  ) {
+    return this.usersService.decideLinkRequest(userId, requestId, true);
+  }
+
+  /** Patient rejects a pending link request. */
+  @Post('link-requests/:id/reject')
+  @Roles(Role.PATIENT)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reject a family link request (PATIENT only)' })
+  async rejectLink(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) requestId: string,
+  ) {
+    return this.usersService.decideLinkRequest(userId, requestId, false);
   }
 
   /** Lists patients linked to the current FAMILY user. */

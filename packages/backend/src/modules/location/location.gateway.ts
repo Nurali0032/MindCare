@@ -1,4 +1,4 @@
-import { Logger, UseGuards } from '@nestjs/common';
+import { Inject, Logger, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -12,6 +12,7 @@ import {
   WsException,
 } from '@nestjs/websockets';
 import { SkipThrottle } from '@nestjs/throttler';
+import type { Queue } from 'bull';
 import { Namespace, Socket } from 'socket.io';
 
 import { Role } from '@prisma/client';
@@ -23,6 +24,7 @@ import { ActivityService } from '../activity/activity.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LocationService } from './location.service';
 import { SubscribePatientDto, UpdateLocationDto } from './dto/location.dto';
+import { SAFE_ZONE_CHECK_JOB, safeZoneCheckJobId, SafeZoneCheckJobData } from '../safezone/types/safezone.job';
 /** Room name for a patient's live-location broadcast channel. */
 export const patientRoom = (patientId: string): string => `patient-${patientId}`;
 
@@ -34,23 +36,49 @@ export const patientRoom = (patientId: string): string => `patient-${patientId}`
 const LOCATION_ACTIVITY_LOG_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
+ * Minimum interval between `update-location` messages per socket.
+ * GPS pings faster than this are dropped with a `rate_limited` ack,
+ * protecting the database from a runaway client writing one row
+ * per message.
+ */
+export const LOCATION_MIN_PING_INTERVAL_MS = 1000;
+
+/**
+ * Allowed origins for the WebSocket handshake, mirroring the HTTP
+ * CORS allow-list (`CORS_ORIGINS`, comma-separated).
+ */
+const WS_ALLOWED_ORIGINS = (
+  process.env.CORS_ORIGINS ??
+  'http://localhost:19006,http://localhost:8081,capacitor://localhost'
+)
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+/**
  * Live patient-tracking gateway (namespace `/location`).
  *
  * Clients authenticate by passing a JWT in the handshake:
  * `io('/location', { auth: { token: '<accessToken>' } })`.
  *
  * Events:
- * - client → server: `update-location`   `{ patientId, lat, lng, accuracy? }`
- * - server → room:   `location-updated`  `{ patientId, lat, lng, accuracy, recordedAt }`
+ * - client → server: `update-location`   `{ patientId, latitude, longitude, accuracy? }`
+ * - server → room:   `location-updated`  `{ patientId, latitude, longitude, accuracy, recordedAt }`
  * - client → server: `subscribe-patient` `{ patientId }` (linked family members)
  */
 @SkipThrottle()
 @WebSocketGateway({
   namespace: '/location',
-  cors: { origin: '*', credentials: false },
+  cors: { origin: WS_ALLOWED_ORIGINS, credentials: false },
 })
 export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(LocationGateway.name);
+
+  /** Last `update-location` timestamp per socket (rate limiting). */
+  private readonly lastPingAt = new Map<string, number>();
+
+  /** Last LOCATION_UPDATE activity-log timestamp per patient (in-memory throttle). */
+  private readonly lastActivityLogAt = new Map<string, number>();
 
   @WebSocketServer()
   server!: Namespace;
@@ -61,6 +89,7 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
     private readonly locationService: LocationService,
     private readonly activityService: ActivityService,
     private readonly prisma: PrismaService,
+    @Inject('BullQueue_safezone') private readonly safeZoneQueue: Queue,
   ) {}
 
   /**
@@ -80,8 +109,9 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.logger.log(`WS connected: ${client.id} user=${user.id} role=${user.role}`);
   }
 
-  /** Logs socket disconnects. */
+  /** Logs socket disconnects and frees per-socket rate-limit state. */
   handleDisconnect(client: Socket): void {
+    this.lastPingAt.delete(client.id);
     this.logger.log(`WS disconnected: ${client.id}`);
   }
 
@@ -98,8 +128,16 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
     @MessageBody(createValidationPipe())
     payload: UpdateLocationDto,
     @ConnectedSocket() client: Socket,
-  ): Promise<{ status: string; recordedAt: Date }> {
+  ): Promise<{ status: string; recordedAt?: Date }> {
     const user = this.requireUser(client);
+
+    // Per-socket throttle: at most one persisted ping per second.
+    const now = Date.now();
+    const lastPing = this.lastPingAt.get(client.id) ?? 0;
+    if (now - lastPing < LOCATION_MIN_PING_INTERVAL_MS) {
+      return { status: 'rate_limited' };
+    }
+    this.lastPingAt.set(client.id, now);
 
     const patient = await this.prisma.patient.findUnique({
       where: { id: payload.patientId },
@@ -110,43 +148,80 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
       throw new WsException('Forbidden: you may only publish your own location');
     }
 
-    const location = await this.locationService.saveLocation(
-      payload.patientId,
-      payload.lat,
-      payload.lng,
-      payload.accuracy,
-    );
+    const recordedAt = new Date();
+
+    // Persist to both Location (latest) and LocationEvent (durable history)
+    // Use a transaction for atomicity
+    await this.prisma.$transaction(async (tx) => {
+      await tx.location.create({
+        data: {
+          patientId: payload.patientId,
+          lat: payload.latitude,
+          lng: payload.longitude,
+          ...(payload.accuracy !== undefined ? { accuracy: payload.accuracy } : {}),
+        },
+      });
+
+      await tx.locationEvent.create({
+        data: {
+          patientId: payload.patientId,
+          lat: payload.latitude,
+          lng: payload.longitude,
+          accuracy: payload.accuracy,
+          source: 'GPS',
+          recordedAt,
+          receivedAt: new Date(),
+        },
+      });
+
+      // Update lastSeenAt for offline detection
+      await tx.patient.update({
+        where: { id: payload.patientId },
+        data: { lastSeenAt: recordedAt },
+      });
+    });
 
     // Throttle the activity-feed entry: positions stream live to the room,
     // but writing one ActivityEvent per ping would flood the feed and DB.
-    const lastLocationEvent = await this.prisma.activityEvent.findFirst({
-      where: { patientId: payload.patientId, type: 'LOCATION_UPDATE' },
-      orderBy: { createdAt: 'desc' },
-      select: { createdAt: true },
-    });
-
-    if (
-      !lastLocationEvent ||
-      Date.now() - lastLocationEvent.createdAt.getTime() >=
-        LOCATION_ACTIVITY_LOG_INTERVAL_MS
-    ) {
+    const lastLogged = this.lastActivityLogAt.get(payload.patientId) ?? 0;
+    if (now - lastLogged >= LOCATION_ACTIVITY_LOG_INTERVAL_MS) {
+      this.lastActivityLogAt.set(payload.patientId, now);
       await this.activityService.logEvent(
         payload.patientId,
         'LOCATION_UPDATE',
         `Location updated${payload.accuracy ? ` (±${payload.accuracy} m)` : ''}`,
-        { lat: payload.lat, lng: payload.lng },
+        { latitude: payload.latitude, longitude: payload.longitude },
       );
     }
 
+    // Queue SafeZone check (haversine evaluation) via Bull — idempotent per patient
+    const checkJobId = safeZoneCheckJobId(payload.patientId);
+    await this.safeZoneQueue.add(
+      SAFE_ZONE_CHECK_JOB,
+      {
+        patientId: payload.patientId,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        accuracy: payload.accuracy,
+        recordedAt: recordedAt.toISOString(),
+      } satisfies SafeZoneCheckJobData,
+      {
+        jobId: checkJobId,
+        removeOnComplete: true,
+        removeOnFail: 50,
+        attempts: 1, // Time-sensitive; latest ping overwrites via same jobId
+      },
+    );
+
     this.server.to(patientRoom(payload.patientId)).emit('location-updated', {
       patientId: payload.patientId,
-      lat: location.lat,
-      lng: location.lng,
-      accuracy: location.accuracy,
-      recordedAt: location.recordedAt,
+      latitude: payload.latitude,
+      longitude: payload.longitude,
+      accuracy: payload.accuracy,
+      recordedAt,
     });
 
-    return { status: 'ok', recordedAt: location.recordedAt };
+    return { status: 'ok', recordedAt };
   }
 
   /**
@@ -178,7 +253,7 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   /**
    * Authorization matrix for live-location access:
-   * PATIENT → own profile only; FAMILY → linked patients;
+   * PATIENT → own profile only; FAMILY → approved links;
    * DOCTOR → all patients (clinic staff).
    */
   private async canAccessPatient(
@@ -195,7 +270,7 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
       }
       case Role.FAMILY: {
         const link = await this.prisma.familyMember.findFirst({
-          where: { userId: user.id, patientId },
+          where: { userId: user.id, patientId, status: 'APPROVED' },
           select: { id: true },
         });
         return Boolean(link);

@@ -53,8 +53,27 @@ export function useLocationTracking(
       transports: ['websocket'],
     });
 
+    // Keep the socket's auth token in sync with the store. When the access
+    // token is refreshed we re-handshake so the live-tracking connection is
+    // never rejected by the server for holding a stale/expired token.
+    const unsubscribeToken = useAuthStore.subscribe((state, prev) => {
+      if (state.token !== prev.token) {
+        socket.auth = { token: state.token };
+        if (socket.connected) {
+          socket.disconnect();
+          socket.connect();
+        }
+      }
+    });
+
     socket.on('connect', () => {
       socket.emit('subscribe-patient', patientId);
+    });
+
+    socket.on('connect_error', () => {
+      if (isActive) {
+        setError(t('errors.location_connection'));
+      }
     });
 
     const startTracking = async (): Promise<void> => {
@@ -112,6 +131,7 @@ export function useLocationTracking(
 
     return () => {
       isActive = false;
+      unsubscribeToken();
       socket.disconnect();
       subscription?.remove();
       setIsTracking(false);

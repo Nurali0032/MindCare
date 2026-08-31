@@ -80,6 +80,8 @@ async function bootstrap(): Promise<void> {
       .addTag('location')
       .addTag('notifications')
       .addTag('activity')
+      .addTag('doctor')
+      .addTag('analytics')
       .addTag('health')
       .build();
 

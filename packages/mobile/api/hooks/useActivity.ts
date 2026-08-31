@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../client';
 import {
   ACTIVITY_PAGE_SIZE,
@@ -28,5 +28,20 @@ export function useActivityFeed(patientId: string | undefined, page = 1) {
     enabled: patientId !== undefined && patientId.length > 0,
     refetchInterval: ACTIVITY_REFETCH_INTERVAL_MS,
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Raises an SOS alert for the patient: the backend records it in the
+ * activity feed and pushes it to the patient's linked care circle.
+ */
+export function useTriggerSos() {
+  return useMutation({
+    mutationFn: async (patientId: string) => {
+      const { data } = await apiClient.post<{ triggered: boolean }>(
+        `/activity/${patientId}/sos`,
+      );
+      return data;
+    },
   });
 }

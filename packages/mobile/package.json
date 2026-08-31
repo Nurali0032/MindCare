@@ -26,6 +26,7 @@
     "expo-haptics": "~15.0.8",
     "expo-location": "~19.0.8",
     "expo-notifications": "~0.32.17",
+    "expo-secure-store": "~15.0.8",
     "i18next": "^23.15.1",
     "react": "19.1.0",
     "react-i18next": "^14.1.3",

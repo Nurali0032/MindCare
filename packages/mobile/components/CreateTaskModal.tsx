@@ -38,7 +38,7 @@ const CATEGORIES: ReadonlyArray<TaskCategory> = [
   'OTHER',
 ];
 
-const REPEAT_OPTIONS: ReadonlyArray<RepeatType> = ['ONCE', 'DAILY', 'WEEKLY'];
+const REPEAT_OPTIONS: ReadonlyArray<RepeatType> = ['NONE', 'DAILY', 'WEEKLY'];
 
 const DEFAULT_HOUR_OFFSET = 1;
 
@@ -89,7 +89,7 @@ export function CreateTaskModal({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<TaskCategory>('OTHER');
   const [scheduledAt, setScheduledAt] = useState<Date>(defaultScheduledAt);
-  const [repeatType, setRepeatType] = useState<RepeatType>('ONCE');
+  const [repeatType, setRepeatType] = useState<RepeatType>('NONE');
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
 
   useEffect(() => {
@@ -97,7 +97,7 @@ export function CreateTaskModal({
       setTitle('');
       setCategory('OTHER');
       setScheduledAt(defaultScheduledAt());
-      setRepeatType('ONCE');
+      setRepeatType('NONE');
       setPickerMode(null);
     }
   }, [visible]);

@@ -5,6 +5,7 @@ import { PaginatedResponse, PaginationDto } from '../../common/dto/pagination.dt
 import { almatyDayRange } from '../../common/utils/datetime.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { mapPrismaError } from '../../common/utils/prisma-error.util';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** Aggregate counters for a patient's day. */
 export interface TodayStats {
@@ -23,7 +24,29 @@ export interface TodayStats {
 export class ActivityService {
   private readonly logger = new Logger(ActivityService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
+
+  /** Records and fans out the same urgent SOS signal from every trigger path. */
+  async triggerSos(
+    patientId: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    await this.logEvent(
+      patientId,
+      ActivityType.SOS_TRIGGERED,
+      'SOS alert triggered',
+      metadata,
+    );
+
+    await this.notificationsService.notifyPatientCircle(
+      patientId,
+      'SOS alert',
+      'An emergency SOS was triggered — open MindCare to check on the patient.',
+    );
+  }
 
   /**
    * Records an activity event for the patient. Intentionally never
@@ -63,23 +86,51 @@ export class ActivityService {
   }
 
   /**
-   * Returns one page of the patient's activity feed,
-   * newest events first.
+   * Returns one page of the patient's activity feed, newest events first.
+   *
+   * Two paging styles:
+   * - `cursor` (preferred for infinite scroll): keyset pagination on
+   *   `(createdAt, id)` — O(1) at any depth, stable under inserts.
+   * - no `cursor`: classic offset pagination with total counts.
    *
    * @param patientId - Patient profile id.
    * @param pagination - Page/limit parameters.
-   * @returns Events + pagination metadata.
+   * @returns Events + pagination metadata (with `nextCursor` in cursor mode).
    */
   async getFeed(
     patientId: string,
     pagination: PaginationDto,
   ): Promise<PaginatedResponse<ActivityEvent>> {
     const where: Prisma.ActivityEventWhereInput = { patientId };
+    const orderBy: Prisma.ActivityEventOrderByWithRelationInput[] = [
+      { createdAt: 'desc' },
+      { id: 'desc' }, // tie-breaker so the cursor order is deterministic
+    ];
+
+    if (pagination.cursor) {
+      // Cursor mode: anchor on the last seen row and take what follows.
+      const items = await this.prisma.activityEvent.findMany({
+        where,
+        orderBy,
+        cursor: { id: pagination.cursor },
+        skip: 1,
+        take: pagination.limit,
+      });
+
+      return {
+        items,
+        meta: {
+          limit: pagination.limit,
+          nextCursor:
+            items.length === pagination.limit ? items[items.length - 1].id : null,
+        },
+      };
+    }
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.activityEvent.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy,
         skip: pagination.skip,
         take: pagination.limit,
       }),

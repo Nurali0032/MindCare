@@ -28,10 +28,14 @@ export class CreateTaskDto {
   @IsISO8601({}, { message: 'scheduledAt must be a valid ISO-8601 date' })
   scheduledAt!: string;
 
-  /** Recurrence rule for the task. */
+  /**
+   * Recurrence rule for the task. Named `repeatType` to match the
+   * mobile `CreateTaskPayload` — mapped to Prisma's `repeat` column
+   * in TasksService.
+   */
   @ApiProperty({ enum: RepeatType, example: RepeatType.DAILY })
   @IsEnum(RepeatType)
-  repeat!: RepeatType;
+  repeatType!: RepeatType;
 
   /** Patient profile this task belongs to. */
   @ApiProperty({ format: 'uuid' })

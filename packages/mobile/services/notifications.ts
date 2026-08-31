@@ -19,6 +19,53 @@ export interface NotificationDataPayload {
   screen?: string;
 }
 
+export type CareNotificationType =
+  'SAFEZONE_SOFT_CHECK' | 'ZONE_EXIT' | 'ZONE_EXIT_ESCALATED' | 'DEVICE_OFFLINE';
+
+export interface CareNotificationPayload extends Record<string, unknown> {
+  type?: CareNotificationType;
+  patientId?: string;
+  patientName?: string;
+  exitedAt?: string;
+  timestamp?: string;
+  title?: string;
+  body?: string;
+}
+
+function normalizeNotificationPayload(
+  data: Record<string, unknown>,
+  title?: string | null,
+  body?: string | null,
+): CareNotificationPayload {
+  const rawType = data.type ?? data.eventType;
+  let type: CareNotificationType | undefined;
+  if (
+    rawType === 'SAFEZONE_SOFT_CHECK' ||
+    rawType === 'ZONE_EXIT' ||
+    rawType === 'ZONE_EXIT_ESCALATED' ||
+    rawType === 'DEVICE_OFFLINE'
+  ) {
+    type = rawType;
+  } else if (title === 'Everything okay?') {
+    type = 'SAFEZONE_SOFT_CHECK';
+  } else if (title === 'SafeZone Escalation') {
+    type = 'ZONE_EXIT_ESCALATED';
+  } else if (title === 'SafeZone Exit') {
+    type = 'ZONE_EXIT';
+  } else if (title === 'Device Offline') {
+    type = 'DEVICE_OFFLINE';
+  }
+
+  return {
+    ...data,
+    ...(type ? { type } : {}),
+    ...(title ? { title } : {}),
+    ...(body ? { body } : {}),
+    timestamp:
+      typeof data.timestamp === 'string' ? data.timestamp : new Date().toISOString(),
+  };
+}
+
 export async function ensureNotificationPermissions(): Promise<boolean> {
   const existing = await Notifications.getPermissionsAsync();
   if (existing.granted) {
@@ -71,14 +118,44 @@ export function addNotificationTapListener(
 ): () => void {
   const subscription = Notifications.addNotificationResponseReceivedListener(
     (response) => {
+      const content = response.notification.request.content;
       handler(
-        response.notification.request.content.data as Record<string, unknown>,
+        normalizeNotificationPayload(
+          content.data as Record<string, unknown>,
+          content.title,
+          content.body,
+        ),
       );
     },
   );
   return () => {
     subscription.remove();
   };
+}
+
+/** Handles foreground pushes through the same route used for notification taps. */
+export function addNotificationReceivedListener(
+  handler: (data: CareNotificationPayload) => void,
+): () => void {
+  const subscription = Notifications.addNotificationReceivedListener((notification) => {
+    const content = notification.request.content;
+    handler(
+      normalizeNotificationPayload(
+        content.data as Record<string, unknown>,
+        content.title,
+        content.body,
+      ),
+    );
+  });
+  return () => subscription.remove();
+}
+
+/** Socket events feed the exact same normalized notification dispatcher. */
+export function normalizeCareSocketPayload(
+  type: CareNotificationType,
+  data: Record<string, unknown>,
+): CareNotificationPayload {
+  return normalizeNotificationPayload({ ...data, type });
 }
 
 export async function getLastNotificationPayload(): Promise<Record<
@@ -89,8 +166,10 @@ export async function getLastNotificationPayload(): Promise<Record<
   if (response == null) {
     return null;
   }
-  return response.notification.request.content.data as Record<
-    string,
-    unknown
-  >;
+  const content = response.notification.request.content;
+  return normalizeNotificationPayload(
+    content.data as Record<string, unknown>,
+    content.title,
+    content.body,
+  );
 }

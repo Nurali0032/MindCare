@@ -6,6 +6,7 @@ import {
 } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, FONTS, SPACING, SIZES } from '../constants';
 import { HomeScreen } from '../screens/patient/HomeScreen';
 import { ContactsScreen } from '../screens/patient/ContactsScreen';
@@ -27,6 +28,8 @@ const PATIENT_TAB_ICONS: Record<keyof PatientTabParamList, TabIcons> = {
 
 export function PatientNavigator(): JSX.Element {
   const { t } = useTranslation();
+  // Fixed-height tab bars disable RN's automatic bottom inset — add it back.
+  const insets = useSafeAreaInsets();
 
   const screenOptions = useMemo<BottomTabNavigationOptions>(
     () => ({
@@ -34,8 +37,9 @@ export function PatientNavigator(): JSX.Element {
       tabBarActiveTintColor: COLORS.primary,
       tabBarInactiveTintColor: COLORS.textSecondary,
       tabBarStyle: {
-        height: SIZES.TAB_BAR_HEIGHT_LARGE,
+        height: SIZES.TAB_BAR_HEIGHT_LARGE + insets.bottom,
         paddingTop: SPACING.SM,
+        paddingBottom: Math.max(insets.bottom, SPACING.XS),
         backgroundColor: COLORS.white,
       },
       tabBarLabelStyle: {
@@ -46,7 +50,7 @@ export function PatientNavigator(): JSX.Element {
         paddingVertical: SPACING.XS,
       },
     }),
-    [],
+    [insets.bottom],
   );
 
   return (

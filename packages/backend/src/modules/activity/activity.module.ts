@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { UsersModule } from '../users/users.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { ActivityController } from './activity.controller';
 import { ActivityService } from './activity.service';
 
@@ -8,7 +9,7 @@ import { ActivityService } from './activity.service';
  * the tasks and location modules can log lifecycle events.
  */
 @Module({
-  imports: [UsersModule],
+  imports: [UsersModule, NotificationsModule],
   controllers: [ActivityController],
   providers: [ActivityService],
   exports: [ActivityService],

@@ -6,6 +6,7 @@ import {
 } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, FONTS, SPACING, SIZES } from '../constants';
 import { DashboardScreen } from '../screens/family/DashboardScreen';
 import { TasksScreen } from '../screens/family/TasksScreen';
@@ -35,6 +36,8 @@ const FAMILY_TAB_LABEL_KEYS: Record<keyof FamilyTabParamList, string> = {
 
 export function FamilyNavigator(): JSX.Element {
   const { t } = useTranslation();
+  // Fixed-height tab bars disable RN's automatic bottom inset — add it back.
+  const insets = useSafeAreaInsets();
 
   const screenOptions = useMemo<BottomTabNavigationOptions>(
     () => ({
@@ -42,7 +45,8 @@ export function FamilyNavigator(): JSX.Element {
       tabBarActiveTintColor: COLORS.primary,
       tabBarInactiveTintColor: COLORS.textSecondary,
       tabBarStyle: {
-        height: SIZES.TAB_BAR_HEIGHT,
+        height: SIZES.TAB_BAR_HEIGHT + insets.bottom,
+        paddingBottom: Math.max(insets.bottom, SPACING.XS),
         backgroundColor: COLORS.white,
       },
       tabBarLabelStyle: {
@@ -50,7 +54,7 @@ export function FamilyNavigator(): JSX.Element {
         fontWeight: '600',
       },
     }),
-    [],
+    [insets.bottom],
   );
 
   return (

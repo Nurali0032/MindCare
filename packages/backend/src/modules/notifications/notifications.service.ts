@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import * as admin from 'firebase-admin';
-import { Notification, Prisma } from '@prisma/client';
+import { LinkStatus, Notification, Prisma } from '@prisma/client';
 
 import { PaginationDto, PaginatedResponse } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -18,6 +18,11 @@ export interface SchedulableTask {
   id: string;
   title: string;
   scheduledAt: Date;
+}
+
+/** Optional structured payload delivered with an inbox/push notification. */
+export interface PushNotificationOptions {
+  metadata?: Record<string, unknown>;
 }
 
 /** Lead time before `scheduledAt` at which the reminder fires. */
@@ -65,6 +70,13 @@ export class NotificationsService {
         `Task ${task.id} starts within ${REMINDER_LEAD_MINUTES} min — reminder will fire immediately`,
       );
     }
+
+    // Re-arm the reminder: clear any previous "sent" marker so a reschedule
+    // (or a recurring next occurrence) can be reminded again.
+    await this.prisma.task
+      .update({ where: { id: task.id }, data: { reminderSentAt: null } })
+      .catch(() => undefined);
+
     await this.notificationsQueue.add(
       TASK_REMINDER_JOB,
       { taskId: task.id },
@@ -125,11 +137,23 @@ export class NotificationsService {
    * @param title - Push title.
    * @param body - Push body text.
    */
-  async sendPush(userId: string, title: string, body: string): Promise<void> {
+  async sendPush(
+    userId: string,
+    title: string,
+    body: string,
+    options: PushNotificationOptions = {},
+  ): Promise<void> {
     let notification: Notification;
     try {
       notification = await this.prisma.notification.create({
-        data: { userId, title, body },
+        data: {
+          userId,
+          title,
+          body,
+          ...(options.metadata !== undefined
+            ? { metadata: options.metadata as Prisma.InputJsonValue }
+            : {}),
+        },
       });
     } catch (error) {
       this.logger.error(
@@ -146,7 +170,10 @@ export class NotificationsService {
         await messaging.send({
           topic: `user-${userId}`,
           notification: { title, body },
-          data: { notificationId: notification.id },
+          data: {
+            notificationId: notification.id,
+            ...this.toFirebaseData(options.metadata),
+          },
         });
       } catch (error) {
         this.logger.error(
@@ -254,5 +281,50 @@ export class NotificationsService {
   /** @returns True when running with NODE_ENV=production. */
   private isProduction(): boolean {
     return this.configService.get<string>('NODE_ENV') === 'production';
+  }
+
+  /** Firebase data values must be strings; JSON keeps action payloads intact. */
+  private toFirebaseData(metadata?: Record<string, unknown>): Record<string, string> {
+    if (!metadata) {
+      return {};
+    }
+
+    return Object.fromEntries(
+      Object.entries(metadata).map(([key, value]) => [
+        key,
+        typeof value === 'string' ? value : JSON.stringify(value),
+      ]),
+    );
+  }
+
+  /**
+   * Notifies every carer (linked family members + doctors, APPROVED) of a
+   * patient about an urgent event such as an SOS trigger. Each recipient
+   * receives an inbox notification and a push (Firebase in production,
+   * Winston log in dev). Failures for one recipient never block the others.
+   *
+   * @param patientId - Patient profile id whose circle should be alerted.
+   * @param title - Alert title.
+   * @param body - Alert body text.
+   */
+  async notifyPatientCircle(
+    patientId: string,
+    title: string,
+    body: string,
+  ): Promise<void> {
+    const links = await this.prisma.familyMember.findMany({
+      where: { patientId, status: LinkStatus.APPROVED },
+      select: { userId: true },
+    });
+
+    for (const link of links) {
+      await this.sendPush(link.userId, title, body).catch((error) => {
+        this.logger.error(
+          `Failed to alert user ${link.userId} for SOS of patient ${patientId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+    }
   }
 }

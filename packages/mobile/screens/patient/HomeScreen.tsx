@@ -10,8 +10,10 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   COLORS,
+  CONTENT_MAX_WIDTH,
   FONTS,
   GREETING_AFTERNOON_START_HOUR,
   GREETING_EVENING_START_HOUR,
@@ -31,6 +33,7 @@ import { TaskCard } from '../../components/TaskCard';
 import { showToast } from '../../components/Toast';
 import { isSameDay } from '../../utils/format';
 import type { PatientTabParamList } from '../../navigation/types';
+import { navigationRef } from '../../navigation/navigationRef';
 
 const CONTENT_BOTTOM_PADDING = SIZES.SOS_HEIGHT + SPACING.XXL;
 const EMPTY_EMOJI = '🙂';
@@ -40,9 +43,7 @@ type HomeScreenProps = BottomTabScreenProps<PatientTabParamList, 'Home'>;
 export function HomeScreen(_props: HomeScreenProps): JSX.Element {
   const { t } = useTranslation();
   // Data endpoints require the patient profile id, not the user id.
-  const patientId = useAuthStore(
-    (state) => state.user?.linkedPatientId ?? null,
-  );
+  const patientId = useAuthStore((state) => state.user?.linkedPatientId ?? null);
   const userName = useAuthStore((state) => state.user?.name ?? '');
 
   const tasksQuery = useTasks(patientId ?? undefined);
@@ -51,18 +52,14 @@ export function HomeScreen(_props: HomeScreenProps): JSX.Element {
 
   useTaskReminderScheduler(tasksQuery.data);
 
-  const greetingKey = useMemo<'greeting_morning' | 'greeting_afternoon' | 'greeting_evening'>(() => {
+  const greetingKey = useMemo<
+    'greeting_morning' | 'greeting_afternoon' | 'greeting_evening'
+  >(() => {
     const hour = new Date().getHours();
-    if (
-      hour >= GREETING_MORNING_START_HOUR &&
-      hour < GREETING_AFTERNOON_START_HOUR
-    ) {
+    if (hour >= GREETING_MORNING_START_HOUR && hour < GREETING_AFTERNOON_START_HOUR) {
       return 'greeting_morning';
     }
-    if (
-      hour >= GREETING_AFTERNOON_START_HOUR &&
-      hour < GREETING_EVENING_START_HOUR
-    ) {
+    if (hour >= GREETING_AFTERNOON_START_HOUR && hour < GREETING_EVENING_START_HOUR) {
       return 'greeting_afternoon';
     }
     return 'greeting_evening';
@@ -85,9 +82,7 @@ export function HomeScreen(_props: HomeScreenProps): JSX.Element {
     return tasks
       .filter((task) => isSameDay(new Date(task.scheduledAt), now))
       .sort(
-        (a, b) =>
-          new Date(a.scheduledAt).getTime() -
-          new Date(b.scheduledAt).getTime(),
+        (a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
       );
   }, [tasksQuery.data]);
 
@@ -155,11 +150,7 @@ export function HomeScreen(_props: HomeScreenProps): JSX.Element {
         <Text style={styles.date}>{todayLabel}</Text>
 
         {visibleTasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            onDone={() => handleDone(task.id)}
-          />
+          <TaskCard key={task.id} task={task} onDone={() => handleDone(task.id)} />
         ))}
 
         {remainingCount > 0 && (
@@ -172,10 +163,20 @@ export function HomeScreen(_props: HomeScreenProps): JSX.Element {
   }
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      {patientId && (
+        <View style={styles.safeZoneActionRow}>
+          <Pressable
+            onPress={() => navigationRef.navigate('SafeZoneSetup', { patientId })}
+            style={styles.safeZoneButton}
+          >
+            <Text style={styles.safeZoneButtonLabel}>Set SafeZone</Text>
+          </Pressable>
+        </View>
+      )}
       <ErrorBoundary>{content}</ErrorBoundary>
-      <SOSButton contacts={familyMembers} />
-    </View>
+      <SOSButton contacts={familyMembers} patientId={patientId} />
+    </SafeAreaView>
   );
 }
 
@@ -184,12 +185,36 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  safeZoneActionRow: {
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+    alignItems: 'flex-end',
+    paddingHorizontal: SPACING.LG,
+    paddingTop: SPACING.SM,
+  },
+  safeZoneButton: {
+    minHeight: 44,
+    borderRadius: RADIUS.FULL,
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: SPACING.LG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  safeZoneButtonLabel: {
+    color: COLORS.primary,
+    fontSize: FONTS.MD,
+    fontWeight: 'bold',
+  },
   scroll: {
     flex: 1,
   },
   scrollContent: {
     padding: SPACING.LG,
     paddingBottom: CONTENT_BOTTOM_PADDING,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   stateContainer: {
     flex: 1,

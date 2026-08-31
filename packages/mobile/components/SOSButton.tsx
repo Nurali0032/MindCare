@@ -20,17 +20,24 @@ import {
   SPACING,
   SIZES,
 } from '../constants';
+import { useTriggerSos } from '../api/hooks/useActivity';
+import { showToast } from './Toast';
 const SOS_ALERT_SOUND = require('../assets/sos-alert.wav');
 import type { FamilyMember } from '../types';
 
 interface SOSButtonProps {
   contacts: FamilyMember[];
+  patientId?: string | null;
 }
 
-export function SOSButton({ contacts }: SOSButtonProps): JSX.Element {
+export function SOSButton({
+  contacts,
+  patientId,
+}: SOSButtonProps): JSX.Element {
   const { t } = useTranslation();
   const soundRef = useRef<AudioPlayer | null>(null);
   const [isCalling, setIsCalling] = useState(false);
+  const triggerSos = useTriggerSos();
 
   useEffect(() => {
     void setAudioModeAsync({ playsInSilentMode: true }).catch(
@@ -71,12 +78,20 @@ export function SOSButton({ contacts }: SOSButtonProps): JSX.Element {
         {
           text: t('sos.confirm'),
           style: 'destructive',
-          onPress: () => void placeCall(),
+          onPress: () => {
+            void placeCall();
+            if (patientId) {
+              triggerSos.mutate(patientId, {
+                onSuccess: () => showToast(t('sos.alert_sent')),
+                onError: () => showToast(t('sos.alert_failed')),
+              });
+            }
+          },
         },
       ],
       { cancelable: true },
     );
-  }, [placeCall, t]);
+  }, [placeCall, patientId, t, triggerSos]);
 
   const handlePress = useCallback((): void => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(

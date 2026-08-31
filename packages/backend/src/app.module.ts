@@ -21,6 +21,9 @@ import { TasksModule } from './modules/tasks/tasks.module';
 import { LocationModule } from './modules/location/location.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ActivityModule } from './modules/activity/activity.module';
+import { SafeZoneModule } from './modules/safezone/safezone.module';
+import { DoctorModule } from './modules/doctor/doctor.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 
 /**
  * Root application module.
@@ -84,6 +87,9 @@ import { ActivityModule } from './modules/activity/activity.module';
     LocationModule,
     NotificationsModule,
     ActivityModule,
+    SafeZoneModule,
+    DoctorModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
   providers: [

@@ -13,7 +13,15 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import { COLORS, FONTS, RADIUS, SPACING, SIZES } from '../../constants';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  COLORS,
+  CONTENT_MAX_WIDTH,
+  FONTS,
+  RADIUS,
+  SPACING,
+  SIZES,
+} from '../../constants';
 import { useAuthStore } from '../../store/useAuthStore';
 import {
   useDeleteTask,
@@ -237,7 +245,7 @@ export function TasksScreen(_props: TasksScreenProps): JSX.Element {
   }
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.headerBlock}>
         <View style={styles.headerRow}>
           <Text style={styles.header}>{t('tasks.title')}</Text>
@@ -340,7 +348,7 @@ export function TasksScreen(_props: TasksScreenProps): JSX.Element {
           />
         </>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -369,6 +377,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.LG,
     paddingTop: SPACING.XL,
     paddingBottom: SPACING.SM,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   headerRow: {
     flexDirection: 'row',
@@ -433,6 +444,9 @@ const styles = StyleSheet.create({
     padding: SPACING.LG,
     paddingTop: SPACING.SM,
     paddingBottom: SIZES.FAB_SIZE + SPACING.XL * 2,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   cardWrapper: {
     backgroundColor: COLORS.background,

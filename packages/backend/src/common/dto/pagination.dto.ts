@@ -1,13 +1,17 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 
-/** Standard pagination metadata returned alongside list endpoints. */
+/** Standard pagination metadata returned alongside list endpoints.
+ *  `page`/`total` are set for offset pagination; `nextCursor` for
+ *  cursor-based pagination (mutually exclusive styles). */
 export interface PaginationMeta {
-  page: number;
+  page?: number;
   limit: number;
-  total: number;
-  totalPages: number;
+  total?: number;
+  totalPages?: number;
+  /** Id of the last item — pass as `cursor` to fetch the next page. */
+  nextCursor?: string | null;
 }
 
 /** Standard paginated list response body (before envelope wrapping). */
@@ -46,6 +50,15 @@ export class PaginationDto {
   @IsOptional()
   @IsIn(['asc', 'desc'])
   sortOrder: 'asc' | 'desc' = 'desc';
+
+  /**
+   * Optional keyset-cursor (id of the last item of the previous page).
+   * When provided, offset paging is bypassed entirely.
+   */
+  @ApiPropertyOptional({ example: 'b3c1…', required: false })
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
 
   /**
    * Number of rows to skip for the current page.

@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthenticatedUser } from '../../common/interfaces/auth.interface';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuth } from '../../common/decorators/jwt-auth.decorator';
-import { AuthService, AuthResult, TokenPair } from './auth.service';
+import { AuthService, AuthResult } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -67,7 +67,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate access & refresh tokens' })
-  async refresh(@Body() dto: RefreshDto): Promise<TokenPair> {
+  async refresh(@Body() dto: RefreshDto): Promise<AuthResult> {
     return this.authService.refresh(dto);
   }
 

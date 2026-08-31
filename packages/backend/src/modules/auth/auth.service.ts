@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { randomInt, timingSafeEqual } from 'crypto';
 import { Language, Role, User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
@@ -16,6 +17,7 @@ import { JwtPayload, JwtRefreshPayload } from '../../common/interfaces/auth.inte
 import { sha256Hex } from '../../common/utils/hash.util';
 import { mapPrismaError } from '../../common/utils/prisma-error.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -26,6 +28,23 @@ const OTP_TTL_MINUTES = 5;
 /** Failed OTP verifications allowed before the code is locked. */
 const OTP_MAX_ATTEMPTS = 5;
 
+/** Cooldown (minutes) after the attempt limit is hit — code is locked. */
+const OTP_LOCKOUT_MINUTES = 15;
+
+/** Fixed OTP used in non-production environments. */
+const DEV_OTP_CODE = '123456';
+
+/** Masks all but the last 4 digits of a phone number for logs. */
+function redactPhone(phone: string): string {
+  if (phone.length <= 4) {
+    return '****';
+  }
+  return '*'.repeat(phone.length - 4) + phone.slice(-4);
+}
+
+/** Freemium plan of the account (billing not wired yet — always free). */
+export type UserPlan = 'free' | 'premium';
+
 /** User fields safe to expose to clients (no hashes/tokens). */
 export interface SafeUser {
   id: string;
@@ -33,6 +52,12 @@ export interface SafeUser {
   phone: string;
   role: Role;
   language: Language;
+  /** Primary linked patient profile id (own profile for PATIENT). */
+  linkedPatientId?: string | null;
+  /** Every patient profile id this user can act on. */
+  linkedPatientIds?: string[];
+  /** Freemium plan — gates premium features client-side. */
+  plan?: UserPlan;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,8 +84,31 @@ export function toSafeUser(user: User): SafeUser {
     phone: user.phone,
     role: user.role,
     language: user.language,
+    plan: 'free',
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+  };
+}
+
+/**
+ * Builds a SafeUser and attaches the patient-profile links
+ * (`linkedPatientId` / `linkedPatientIds`) so mobile clients can query
+ * data endpoints immediately after login without an extra `/users/me`
+ * round-trip.
+ *
+ * @param user - Raw Prisma `User` entity.
+ * @param usersService - Users service resolving approved links.
+ * @returns Safe user including linkedPatientId(s) and plan.
+ */
+export async function toSafeUserWithLinks(
+  user: User,
+  usersService: UsersService,
+): Promise<SafeUser> {
+  const linkedPatientIds = await usersService.getLinkedPatientIds(user.id);
+  return {
+    ...toSafeUser(user),
+    linkedPatientIds,
+    ...(linkedPatientIds.length > 0 ? { linkedPatientId: linkedPatientIds[0] } : {}),
   };
 }
 
@@ -76,6 +124,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly usersService: UsersService,
   ) {}
 
   /**
@@ -124,7 +173,7 @@ export class AuthService {
       this.logger.log(`Registered new ${dto.role}: ${dto.phone}`);
 
       const tokens = await this.issueTokenPair(user);
-      return { user: toSafeUser(user), ...tokens };
+      return { user: await toSafeUserWithLinks(user, this.usersService), ...tokens };
     } catch (error) {
       mapPrismaError(error, {
         P2002: 'User with this phone number already exists',
@@ -147,21 +196,39 @@ export class AuthService {
   async sendOtp(phone: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { phone } });
     if (!user) {
-      throw new NotFoundException(
-        'No account found for this phone number — please register first',
-      );
+      // Always behave identically for known/unknown numbers to avoid
+      // account enumeration. No SMS is delivered for unknown numbers.
+      return;
     }
 
+    const now = Date.now();
+    const inLockout =
+      user.otpCode == null &&
+      user.otpExpiresAt != null &&
+      user.otpExpiresAt.getTime() > now;
+    if (inLockout) {
+      // Within the cooldown window after too many failed attempts:
+      // silently ignore to avoid leaking state and to throttle abuse.
+      return;
+    }
+
+    const hasLiveCode =
+      user.otpCode != null &&
+      user.otpExpiresAt != null &&
+      user.otpExpiresAt.getTime() > now;
+
     const isProduction = this.isProduction();
-    const code = isProduction ? this.generateOtpCode() : '1234';
+    const code = isProduction ? this.generateOtpCode() : DEV_OTP_CODE;
 
     try {
       await this.prisma.user.update({
         where: { id: user.id },
         data: {
           otpCode: sha256Hex(`${phone}:${code}`),
-          otpExpiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60_000),
-          otpAttempts: 0, // fresh code resets the attempt counter
+          otpExpiresAt: new Date(now + OTP_TTL_MINUTES * 60_000),
+          // Resending while a code is still valid keeps the attempt
+          // counter, so an attacker cannot reset it by requesting a new code.
+          otpAttempts: hasLiveCode ? user.otpAttempts : 0,
         },
       });
     } catch (error) {
@@ -172,7 +239,7 @@ export class AuthService {
     if (isProduction) {
       await this.sendSmsViaTwilio(phone, code);
     } else {
-      this.logger.log(`OTP for ${phone}: ${code}`);
+      this.logger.log(`OTP sent to ${redactPhone(phone)} (dev mode)`);
     }
   }
 
@@ -180,7 +247,7 @@ export class AuthService {
    * Verifies the submitted OTP against the stored hash, clears it and
    * issues a fresh token pair (saving the refresh-token hash).
    *
-   * @param dto - Phone + 4-digit code.
+   * @param dto - Phone + 6-digit code.
    * @returns Safe user together with access & refresh tokens.
    * @throws UnauthorizedException on missing/expired/wrong code.
    */
@@ -197,8 +264,9 @@ export class AuthService {
       throw new UnauthorizedException('Verification code expired');
     }
 
-    // Brute-force protection: a 4-digit code has only 10k combinations,
-    // so cap failed attempts per code (5 attempts ≈ 0.05% guess chance).
+    // Brute-force protection: a 6-digit code has 1M combinations, and
+    // attempts are capped per code. Hitting the limit locks the OTP for
+    // a cooldown window so it cannot be brute-forced by requesting new codes.
     if (user.otpAttempts >= OTP_MAX_ATTEMPTS) {
       throw new UnauthorizedException(
         'Too many attempts — request a new verification code',
@@ -208,7 +276,27 @@ export class AuthService {
     const providedHash = Buffer.from(sha256Hex(`${dto.phone}:${dto.otp}`));
     const storedHash = Buffer.from(user.otpCode);
 
-    if (providedHash.length !== storedHash.length || !providedHash.equals(storedHash)) {
+    if (
+      providedHash.length !== storedHash.length ||
+      !timingSafeEqual(providedHash, storedHash)
+    ) {
+      const newAttempts = user.otpAttempts + 1;
+      if (newAttempts >= OTP_MAX_ATTEMPTS) {
+        // Lock the OTP: clear the code and extend the expiry as a cooldown.
+        await this.prisma.user
+          .update({
+            where: { id: user.id },
+            data: {
+              otpAttempts: newAttempts,
+              otpCode: null,
+              otpExpiresAt: new Date(Date.now() + OTP_LOCKOUT_MINUTES * 60_000),
+            },
+          })
+          .catch(() => undefined); // never mask the 401 with a DB error
+        throw new UnauthorizedException(
+          'Too many attempts — please request a new code in a few minutes',
+        );
+      }
       await this.prisma.user
         .update({
           where: { id: user.id },
@@ -229,7 +317,7 @@ export class AuthService {
     }
 
     const tokens = await this.issueTokenPair(user);
-    return { user: toSafeUser(user), ...tokens };
+    return { user: await toSafeUserWithLinks(user, this.usersService), ...tokens };
   }
 
   /**
@@ -237,10 +325,10 @@ export class AuthService {
    * the stored sha256 hash and issues a brand-new pair.
    *
    * @param dto - Contains the current refresh token.
-   * @returns A fresh access & refresh token pair.
+   * @returns Safe user together with a fresh access & refresh token pair.
    * @throws UnauthorizedException on invalid/expired/revoked tokens.
    */
-  async refresh(dto: RefreshDto): Promise<TokenPair> {
+  async refresh(dto: RefreshDto): Promise<AuthResult> {
     let payload: JwtRefreshPayload;
 
     try {
@@ -267,7 +355,10 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token revoked — please sign in again');
     }
 
-    return this.issueTokenPair(user);
+    return {
+      user: await toSafeUserWithLinks(user, this.usersService),
+      ...(await this.issueTokenPair(user)),
+    };
   }
 
   /**
@@ -323,10 +414,12 @@ export class AuthService {
   }
 
   /**
-   * Generates a cryptographically random 4-digit OTP code.
+   * Generates a cryptographically random 6-digit OTP code.
+   * `crypto.randomInt` avoids modulo bias; `padStart` keeps codes
+   * below 100000 six digits long (000000–099999 are valid codes).
    */
   private generateOtpCode(): string {
-    return String(Math.floor(1000 + Math.random() * 9000));
+    return String(randomInt(0, 1_000_000)).padStart(6, '0');
   }
 
   /**

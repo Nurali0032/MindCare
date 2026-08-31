@@ -6,7 +6,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, RepeatType, Role, Task } from '@prisma/client';
-
 import { AuthenticatedUser } from '../../common/interfaces/auth.interface';
 import { almatyDayRange } from '../../common/utils/datetime.util';
 import { mapPrismaError } from '../../common/utils/prisma-error.util';
@@ -94,7 +93,7 @@ export class TasksService {
           title: dto.title.trim(),
           category: dto.category,
           scheduledAt: new Date(dto.scheduledAt),
-          repeat: dto.repeat,
+          repeat: dto.repeatType, // API name `repeatType` → DB column `repeat`
           patientId: dto.patientId,
           createdById: user.id,
         },
@@ -143,7 +142,7 @@ export class TasksService {
         data: {
           ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
           ...(dto.category !== undefined ? { category: dto.category } : {}),
-          ...(dto.repeat !== undefined ? { repeat: dto.repeat } : {}),
+          ...(dto.repeatType !== undefined ? { repeat: dto.repeatType } : {}),
           ...(dto.scheduledAt !== undefined
             ? { scheduledAt: new Date(dto.scheduledAt) }
             : {}),
@@ -292,6 +291,7 @@ export class TasksService {
     return this.prisma.task.findMany({
       where: {
         done: false,
+        reminderSentAt: null, // already-reminded tasks are skipped
         scheduledAt: { gte: new Date(now), lte: until },
       },
       select: {
@@ -319,7 +319,7 @@ export class TasksService {
 
   /**
    * Verifies the user may modify/delete the task:
-   * creator, linked family member or doctor.
+   * creator, linked family member (approved link only) or doctor.
    *
    * @param task - Target task.
    * @param userId - Authenticated user id.
@@ -329,7 +329,11 @@ export class TasksService {
     if (task.createdById === userId) return;
 
     const link = await this.prisma.familyMember.findFirst({
-      where: { userId, patientId: task.patientId },
+      where: {
+        userId,
+        patientId: task.patientId,
+        status: 'APPROVED',
+      },
       select: { id: true },
     });
     if (link) return;

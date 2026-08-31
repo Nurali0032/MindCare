@@ -13,6 +13,10 @@ const TYPE_COLORS: Record<ActivityEventType, string> = {
   LOCATION_CHANGED: COLORS.info,
   SOS_TRIGGERED: COLORS.danger,
   REMINDER_SENT: COLORS.cta,
+  ZONE_EXIT: COLORS.cta,
+  ZONE_EXIT_ESCALATED: COLORS.danger,
+  DEVICE_OFFLINE: COLORS.info,
+  ACKNOWLEDGED_BY_PATIENT: COLORS.accent,
 };
 
 interface ActivityFeedItemProps {
@@ -29,18 +33,13 @@ function ActivityFeedItemBase({
     () => formatRelativeTime(event.createdAt, t),
     [event.createdAt, t],
   );
-  const exactTime = useMemo(
-    () => formatTime(event.createdAt),
-    [event.createdAt],
-  );
+  const exactTime = useMemo(() => formatTime(event.createdAt), [event.createdAt]);
 
   return (
     <View style={[styles.row, !isLast && styles.separator]}>
       <View style={[styles.dot, { backgroundColor: TYPE_COLORS[event.type] }]} />
       <View style={styles.center}>
-        <Text style={styles.description}>
-          {event.description ?? event.title}
-        </Text>
+        <Text style={styles.description}>{event.description ?? event.title}</Text>
         <Text style={styles.relative}>{relativeTime}</Text>
       </View>
       <Text style={styles.exact}>{exactTime}</Text>

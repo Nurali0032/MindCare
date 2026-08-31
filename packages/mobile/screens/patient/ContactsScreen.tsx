@@ -11,8 +11,10 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   COLORS,
+  CONTENT_MAX_WIDTH,
   DOCTOR_RELATION,
   FONTS,
   RADIUS,
@@ -157,10 +159,10 @@ export function ContactsScreen(_props: ContactsScreenProps): JSX.Element {
   }
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <Text style={styles.header}>{t('contacts.title')}</Text>
       <ErrorBoundary>{content}</ErrorBoundary>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -176,6 +178,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.LG,
     paddingTop: SPACING.XL,
     paddingBottom: SPACING.MD,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   scroll: {
     flex: 1,
@@ -183,6 +188,9 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: SPACING.LG,
     paddingTop: SPACING.XS,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   sectionTitle: {
     fontSize: FONTS.LG,

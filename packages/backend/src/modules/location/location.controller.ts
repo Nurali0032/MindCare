@@ -14,7 +14,6 @@ import {
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { Location } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
@@ -22,7 +21,12 @@ import { AuthenticatedUser } from '../../common/interfaces/auth.interface';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuth } from '../../common/decorators/jwt-auth.decorator';
 import { UsersService } from '../users/users.service';
-import { LocationService } from './location.service';
+import {
+  ApiLocation,
+  DEFAULT_HISTORY_LIMIT,
+  LocationService,
+  MAX_HISTORY_POINTS,
+} from './location.service';
 
 /** Query parameters for the location history endpoint. */
 export class LocationHistoryQueryDto {
@@ -40,6 +44,21 @@ export class LocationHistoryQueryDto {
   @Min(1)
   @Max(720)
   hours: number = 24;
+
+  /** Max points returned (1–5000). Defaults to 1000 (most recent). */
+  @ApiPropertyOptional({
+    name: 'limit',
+    example: DEFAULT_HISTORY_LIMIT,
+    default: DEFAULT_HISTORY_LIMIT,
+    minimum: 1,
+    maximum: MAX_HISTORY_POINTS,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_HISTORY_POINTS)
+  limit: number = DEFAULT_HISTORY_LIMIT;
 }
 
 /**
@@ -64,7 +83,7 @@ export class LocationController {
   async getLatest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('patientId', ParseUUIDPipe) patientId: string,
-  ): Promise<Location | null> {
+  ): Promise<ApiLocation | null> {
     await this.usersService.assertPatientAccess(user, patientId);
     return this.locationService.getLatest(patientId);
   }
@@ -78,8 +97,8 @@ export class LocationController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('patientId', ParseUUIDPipe) patientId: string,
     @Query() query: LocationHistoryQueryDto,
-  ): Promise<Location[]> {
+  ): Promise<ApiLocation[]> {
     await this.usersService.assertPatientAccess(user, patientId);
-    return this.locationService.getHistory(patientId, query.hours);
+    return this.locationService.getHistory(patientId, query.hours, query.limit);
   }
 }

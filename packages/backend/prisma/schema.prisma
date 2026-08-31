@@ -48,6 +48,13 @@ enum Relation {
   other
 }
 
+/// Consent state of a family↔patient link.
+enum LinkStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 /// Types of events written to the patient activity feed.
 enum ActivityType {
   TASK_CREATED
@@ -56,6 +63,32 @@ enum ActivityType {
   TASK_DELETED
   CALL_MADE
   LOCATION_UPDATE
+  SOS_TRIGGERED
+  ZONE_EXIT
+  ZONE_EXIT_ESCALATED
+  DEVICE_OFFLINE
+  ACKNOWLEDGED_BY_PATIENT
+}
+
+/// Patient consent status for data processing / location tracking.
+enum ConsentStatus {
+  PATIENT
+  GUARDIAN
+  REVOKED
+}
+
+/// SafeZone state per patient for the INSIDE -> EXITED -> ESCALATED machine.
+enum SafeZoneState {
+  INSIDE
+  EXITED
+  ESCALATED
+}
+
+/// Clinician-assigned risk level. This is intentionally manual for the demo.
+enum RiskLevel {
+  LOW
+  MODERATE
+  HIGH
 }
 
 // ── Models ────────────────────────────────────────────────────
@@ -86,23 +119,40 @@ model Patient {
   userId String  @unique
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  familyMembers  FamilyMember[]
-  tasks          Task[]
-  locations      Location[]
-  activityEvents ActivityEvent[]
+  familyMembers      FamilyMember[]
+  tasks              Task[]
+  locations          Location[]
+  locationEvents     LocationEvent[]
+  activityEvents     ActivityEvent[]
+  safeZone           SafeZone?
+  safeZoneState      SafeZoneState    @default(INSIDE)
+  safeZoneExitedAt   DateTime?
+  safeZoneAcknowledgedAt DateTime?
+  lastSeenAt         DateTime?
+  riskLevel          RiskLevel        @default(LOW)
+  consentStatus      ConsentStatus    @default(PATIENT)
+  consentDate        DateTime?
+  consentRevokedAt   DateTime?
+  guardianId         String?
+  guardianshipDocUrl String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([safeZoneState])
+  @@index([lastSeenAt])
 }
 
 model FamilyMember {
-  id        String   @id @default(uuid())
+  id        String     @id @default(uuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   patientId String
-  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  relation  Relation @default(other)
-  createdAt DateTime @default(now())
+  patient   Patient    @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  relation  Relation   @default(other)
+  status    LinkStatus @default(PENDING) // patient must approve before data is shared
+  decidedAt DateTime? // when the patient approved/rejected
+  createdAt DateTime   @default(now())
 
   @@unique([userId, patientId]) // a user can be linked to a patient only once
   @@index([patientId])
@@ -122,6 +172,7 @@ model Task {
   createdBy   User         @relation(fields: [createdById], references: [id], onDelete: Cascade)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+  reminderSentAt DateTime? // set when a reminder is delivered; prevents the cron re-sending it
 
   @@index([patientId, scheduledAt])
   @@index([patientId, done])
@@ -139,6 +190,43 @@ model Location {
 
   @@index([patientId, createdAt])
   @@index([patientId, recordedAt])
+}
+
+model SafeZone {
+  id           String   @id @default(uuid())
+  patientId    String   @unique
+  patient      Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  centerLat    Float
+  centerLng    Float
+  radiusMeters Int      @default(500)
+  name         String   @default("Home")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model LocationEvent {
+  id          String   @id @default(uuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  lat         Float
+  lng         Float
+  accuracy    Float?
+  speed       Float?
+  bearing     Float?
+  source      LocationSource @default(GPS)
+  recordedAt  DateTime @default(now())
+  receivedAt  DateTime @default(now())
+
+  @@index([patientId, recordedAt])
+  @@index([receivedAt])
+}
+
+enum LocationSource {
+  GPS
+  WIFI
+  CELL
+  FUSED
 }
 
 model ActivityEvent {
@@ -160,6 +248,7 @@ model Notification {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
   body      String
+  metadata  Json?
   read      Boolean  @default(false)
   sentAt    DateTime @default(now())
   createdAt DateTime @default(now())

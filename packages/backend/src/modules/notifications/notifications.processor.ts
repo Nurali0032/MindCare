@@ -38,6 +38,7 @@ export class NotificationsProcessor {
           include: {
             user: { select: { id: true } },
             familyMembers: {
+              where: { status: 'APPROVED' }, // never notify unapproved linkers
               include: { user: { select: { id: true } } },
             },
           },
@@ -73,6 +74,11 @@ export class NotificationsProcessor {
         this.notificationsService.sendPush(userId, title, body),
       ),
     );
+
+    // Mark as sent so the cron safety-net never re-sends the same reminder.
+    await this.prisma.task
+      .update({ where: { id: taskId }, data: { reminderSentAt: new Date() } })
+      .catch(() => undefined);
 
     this.logger.log(
       `Reminder sent to ${recipients.length} recipient(s) for task ${taskId}`,

@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   COLORS,
+  CONTENT_MAX_WIDTH,
   FONTS,
   MIN_NAME_LENGTH,
   PHONE_NATIONAL_LENGTH,
@@ -103,6 +105,7 @@ export function RegisterScreen({
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
@@ -199,6 +202,7 @@ export function RegisterScreen({
           <Text style={styles.link}>{t('auth.login_title')}</Text>
         </Pressable>
       </ScrollView>
+      </SafeAreaView>
     </KeyboardAvoidingView>
   );
 }
@@ -208,10 +212,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  safeArea: {
+    flex: 1,
+  },
   scroll: {
     flexGrow: 1,
     justifyContent: 'center',
     padding: SPACING.LG,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
   },
   title: {
     fontSize: FONTS.XL,
@@ -235,7 +245,7 @@ const styles = StyleSheet.create({
     fontSize: FONTS.MD,
     color: COLORS.text,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.background,
+    borderColor: COLORS.border,
   },
   phoneRow: {
     flexDirection: 'row',
@@ -247,7 +257,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS.MD,
     borderBottomLeftRadius: RADIUS.MD,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.background,
+    borderColor: COLORS.border,
     borderRightWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',

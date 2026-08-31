@@ -23,7 +23,11 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use((config) => {
   const { token } = useAuthStore.getState();
-  if (token) {
+  const isAuthRoute = config.url?.includes('/auth/') === true;
+  // Never attach the (possibly expired) access token to auth endpoints
+  // — sending it to /auth/refresh can get the refresh rejected and log
+  // the user out despite holding a valid refresh token.
+  if (token && !isAuthRoute) {
     config.headers.set('Authorization', `Bearer ${token}`);
   }
   return config;
