@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { SafeZoneState } from '@prisma/client';
 
+import { almatyHour, ALMATY_TIME_ZONE } from '../../common/utils/datetime.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -76,7 +77,9 @@ export class OfflineDetectionCron {
         return;
       }
 
-      this.logger.log(`Offline detection: ${patients.length} patient(s) offline > ${thresholdMinutes} min`);
+      this.logger.log(
+        `Offline detection: ${patients.length} patient(s) offline > ${thresholdMinutes} min`,
+      );
 
       for (const patient of patients) {
         await this.fireDeviceOfflineAlert(patient, thresholdMinutes);
@@ -105,36 +108,39 @@ export class OfflineDetectionCron {
     const title = 'Device Offline';
     const zoneName = patient.safeZone?.name ?? 'SafeZone';
     const lastSeen = patient.lastSeenAt
-      ? patient.lastSeenAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      ? patient.lastSeenAt.toLocaleTimeString('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: ALMATY_TIME_ZONE,
+        })
       : 'never';
 
     const body = `No location update from "${zoneName}" for ${thresholdMinutes}+ minutes (last seen ${lastSeen})`;
 
     // Log audit event
-    await this.activityService.logEvent(
-      patient.id,
-      'DEVICE_OFFLINE',
-      title,
-      {
-        zoneName,
-        lastSeenAt: patient.lastSeenAt?.toISOString() ?? null,
-        thresholdMinutes,
-      },
-    );
+    await this.activityService.logEvent(patient.id, 'DEVICE_OFFLINE', title, {
+      zoneName,
+      lastSeenAt: patient.lastSeenAt?.toISOString() ?? null,
+      thresholdMinutes,
+    });
 
     // Notify primary caregiver (first approved family member)
     const primaryCaregiverId = patient.familyMembers[0]?.userId;
     if (primaryCaregiverId) {
-      await this.notificationsService.sendPush(primaryCaregiverId, title, body).catch((err) => {
-        this.logger.error(`Failed to send offline alert to ${primaryCaregiverId}: ${err}`);
-      });
+      await this.notificationsService
+        .sendPush(primaryCaregiverId, title, body)
+        .catch((err) => {
+          this.logger.error(
+            `Failed to send offline alert to ${primaryCaregiverId}: ${err}`,
+          );
+        });
     }
 
     this.logger.log(`DEVICE_OFFLINE fired for patient ${patient.id}`);
   }
 
   /** Checks if current hour is within the allowed check window. */
-  private isCheckHourAllowed(): boolean {
+  private isCheckHourAllowed(now = new Date()): boolean {
     const hoursConfig = this.configService.get<string>(
       'OFFLINE_CHECK_HOURS',
       DEFAULT_OFFLINE_CHECK_HOURS,
@@ -144,13 +150,13 @@ export class OfflineDetectionCron {
       const [startStr, endStr] = hoursConfig.split('-');
       const start = parseInt(startStr, 10);
       const end = parseInt(endStr, 10);
-      const now = new Date().getHours();
+      const hour = almatyHour(now);
 
       if (start <= end) {
-        return now >= start && now <= end;
+        return hour >= start && hour <= end;
       } else {
         // Overnight window (e.g., 22-6)
-        return now >= start || now <= end;
+        return hour >= start || hour <= end;
       }
     } catch {
       // Invalid config — allow all hours

@@ -126,6 +126,7 @@ model Patient {
   activityEvents     ActivityEvent[]
   safeZone           SafeZone?
   safeZoneState      SafeZoneState    @default(INSIDE)
+  safeZoneIncidentId String?
   safeZoneExitedAt   DateTime?
   safeZoneAcknowledgedAt DateTime?
   lastSeenAt         DateTime?

@@ -65,12 +65,77 @@
     "title": "Активность",
     "today": "Сегодня",
     "yesterday": "Вчера",
-    "empty": "Событий пока нет"
+    "empty": "Событий пока нет",
+    "events": {
+      "task_created": "Задача создана",
+      "task_done": "Задача выполнена",
+      "task_missed": "Задача пропущена",
+      "location_changed": "Местоположение обновлено",
+      "sos_triggered": "Сигнал SOS активирован",
+      "reminder_sent": "Напоминание отправлено",
+      "zone_exit": "Выход из SafeZone",
+      "zone_exit_escalated": "Тревога SafeZone повышена до уровня 2",
+      "device_offline": "Устройство не в сети",
+      "acknowledged_by_patient": "Пациент подтвердил, что всё в порядке"
+    }
   },
   "settings": {
     "language": "Язык",
     "plan": "Тариф: {{price}} ₸ в месяц",
     "logout": "Выйти"
+  },
+  "safezone": {
+    "setup_title": "Настройка SafeZone",
+    "setup_hint": "Перетащите метку или нажмите на карту",
+    "radius": "Радиус",
+    "set": "Установить SafeZone",
+    "adjust": "Изменить SafeZone",
+    "save": "Сохранить SafeZone",
+    "saved": "SafeZone сохранена",
+    "default_name": "Дом",
+    "patient_must_create": "Пациент должен создать первую SafeZone, прежде чем родственник сможет её изменить."
+  },
+  "soft_check": {
+    "question": "Вы немного отошли от дома — всё в порядке?",
+    "okay": "Со мной всё хорошо",
+    "need_help": "Мне нужна помощь",
+    "okay_confirmation": "Спасибо — ваши близкие знают, что с вами всё в порядке.",
+    "help_confirmation": "Запрос о помощи отправлен вашим близким."
+  },
+  "care_alert": {
+    "level_1": "Выход из SafeZone: уровень 1",
+    "level_2": "Эскалация уровня 2",
+    "device_offline": "Устройство не в сети",
+    "patient": "Пациент",
+    "offline_explanation": "Обновления местоположения прекратились. Проверьте подключение устройства или свяжитесь с пациентом.",
+    "last_update": "Последнее обновление: {{time}}",
+    "open_live_location": "Открыть местоположение в реальном времени",
+    "back_to_dashboard": "Вернуться на главную"
+  },
+  "doctor": {
+    "dashboard": "Панель врача",
+    "approved_patients": "Одобренные пациенты",
+    "no_approved_patients": "Одобренных пациентов пока нет.",
+    "wandering_summary": "Сводка эпизодов блуждания",
+    "last_30_days": "Последние 30 дней",
+    "risk_level": "Уровень риска",
+    "risk_updated": "Установлен уровень риска «{{level}}»",
+    "event_counts": "Количество событий",
+    "weekly_frequency": "Частота по неделям",
+    "no_events": "За этот период событий нет.",
+    "safezone_exits": "Выходы из SafeZone",
+    "level_2_escalations": "Эскалации уровня 2",
+    "sos_events": "События SOS",
+    "device_offline": "Устройство не в сети"
+  },
+  "risk": {
+    "low": "Низкий",
+    "moderate": "Средний",
+    "high": "Высокий"
+  },
+  "units": {
+    "meters": "{{value}} м",
+    "kilometers": "{{value}} км"
   },
   "auth": {
     "login_title": "Вход",
@@ -93,7 +158,18 @@
     "family": "Семья",
     "doctor": "Врач"
   },
+  "relations": {
+    "son": "Сын",
+    "daughter": "Дочь",
+    "spouse": "Супруг(а)",
+    "other": "Другое"
+  },
   "sos": {
+    "hold_to_confirm": "Удерживайте 3 секунды для подтверждения SOS",
+    "keep_holding": "Удерживайте… Отпустите для отмены",
+    "hold_hint": "Удерживайте три секунды, чтобы открыть подтверждение SOS. Отпустите раньше для отмены.",
+    "confirm_hint": "Открывает окно подтверждения SOS.",
+    "cannot_hold": "Трудно удерживать? Нажмите для подтверждения SOS",
     "button": "🆘 SOS — экстренный вызов",
     "confirm_title": "Вызвать экстренную помощь?",
     "confirm_message": "Мы позвоним вашему близкому.",

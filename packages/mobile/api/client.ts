@@ -21,6 +21,25 @@ export const apiClient = axios.create({
   },
 });
 
+/** Error shape retained after Axios interception so query retry can use status. */
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
+/** Queries may retry transient transport/server failures, never client errors. */
+export function isRetryableApiError(error: unknown): boolean {
+  return (
+    error instanceof ApiRequestError &&
+    (error.status === undefined || error.status >= 500)
+  );
+}
+
 apiClient.interceptors.request.use((config) => {
   const { token } = useAuthStore.getState();
   const isAuthRoute = config.url?.includes('/auth/') === true;
@@ -64,9 +83,16 @@ export function getApiErrorMessage(error: unknown): string {
     if (error.response.status === 429) {
       return i18n.t('errors.rate_limited');
     }
-    return error.response.data?.message ?? i18n.t('errors.server_error');
+    const message = error.response.data?.message;
+    return typeof message === 'string' && message.length > 0
+      ? message
+      : i18n.t('errors.server_error');
   }
-  if (error instanceof Error && error.message.length > 0) {
+  if (
+    error instanceof Error &&
+    typeof error.message === 'string' &&
+    error.message.length > 0
+  ) {
     return error.message;
   }
   return i18n.t('errors.server_error');
@@ -115,11 +141,15 @@ apiClient.interceptors.response.use(
           return apiClient(originalRequest);
         } catch {
           useAuthStore.getState().logout();
-          return Promise.reject(new Error(i18n.t('errors.auth_error')));
+          return Promise.reject(
+            new ApiRequestError(i18n.t('errors.auth_error'), 401),
+          );
         }
       }
       useAuthStore.getState().logout();
-      return Promise.reject(new Error(i18n.t('errors.auth_error')));
+      return Promise.reject(
+        new ApiRequestError(i18n.t('errors.auth_error'), 401),
+      );
     }
 
     if (__DEV__) {
@@ -132,6 +162,8 @@ apiClient.interceptors.response.use(
       );
     }
 
-    return Promise.reject(new Error(getApiErrorMessage(error)));
+    return Promise.reject(
+      new ApiRequestError(getApiErrorMessage(error), error.response?.status),
+    );
   },
 );

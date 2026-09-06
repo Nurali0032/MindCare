@@ -7,6 +7,9 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F8F5F0",
+    "experiments": {
+      "tsconfigPaths": false
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "kz.mindcare.app"

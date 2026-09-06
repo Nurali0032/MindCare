@@ -123,10 +123,13 @@ export interface ActivityEvent {
 
 export interface Paginated<T> {
   items: T[];
-  page: number;
-  pageSize: number;
-  total: number;
-  hasMore: boolean;
+  meta: {
+    page?: number;
+    limit: number;
+    total?: number;
+    totalPages?: number;
+    nextCursor?: string | null;
+  };
 }
 
 export interface AuthSession {

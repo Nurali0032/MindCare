@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../client';
 import { useAuthStore } from '../../store/useAuthStore';
+import i18n from '../../i18n';
 import type { SafeZone } from '../../types';
 
 export interface SaveSafeZonePayload {
@@ -32,6 +33,10 @@ export function useSafeZone(patientId: string | undefined) {
       return data;
     },
     enabled: Boolean(patientId),
+    // This query backs an editor. App-focus/reconnect refetches must not race
+    // with unsaved local center/radius changes while that editor is open.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
@@ -42,7 +47,7 @@ export function useSaveSafeZone() {
       const path = patientPath(patientId);
       if (!existing && useAuthStore.getState().user?.role !== 'PATIENT') {
         throw new Error(
-          'The patient must create the first SafeZone before a caregiver can adjust it.',
+          i18n.t('safezone.patient_must_create'),
         );
       }
       const { data } = existing

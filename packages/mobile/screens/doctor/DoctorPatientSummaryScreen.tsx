@@ -10,6 +10,7 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 
 import { useWanderingSummary, useUpdateRiskLevel } from '../../api/hooks/useDoctor';
 import { usePatient } from '../../api/hooks/usePatients';
@@ -27,23 +28,37 @@ import type { RiskLevel, WanderingCounts } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DoctorPatientSummary'>;
 const LEVELS: RiskLevel[] = ['LOW', 'MODERATE', 'HIGH'];
+const RISK_LABEL_KEYS: Record<RiskLevel, string> = {
+  LOW: 'risk.low',
+  MODERATE: 'risk.moderate',
+  HIGH: 'risk.high',
+};
 
 const COUNT_ROWS: Array<{
   key: keyof WanderingCounts;
-  label: string;
+  labelKey: string;
   color: string;
 }> = [
-  { key: 'zoneExit', label: 'SafeZone exits', color: COLORS.primary },
+  {
+    key: 'zoneExit',
+    labelKey: 'doctor.safezone_exits',
+    color: COLORS.primary,
+  },
   {
     key: 'zoneExitEscalated',
-    label: 'Level 2 escalations',
+    labelKey: 'doctor.level_2_escalations',
     color: COLORS.danger,
   },
-  { key: 'sosTriggered', label: 'SOS events', color: COLORS.cta },
-  { key: 'deviceOffline', label: 'Device offline', color: COLORS.info },
+  { key: 'sosTriggered', labelKey: 'doctor.sos_events', color: COLORS.cta },
+  {
+    key: 'deviceOffline',
+    labelKey: 'doctor.device_offline',
+    color: COLORS.info,
+  },
 ];
 
 export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.Element {
+  const { t } = useTranslation();
   const { patientId, patientName } = route.params;
   const patient = usePatient(patientId);
   const summary = useWanderingSummary(patientId);
@@ -59,7 +74,10 @@ export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.El
     updateRisk.mutate(
       { patientId, riskLevel },
       {
-        onSuccess: () => showToast(`Risk level set to ${riskLevel}`),
+        onSuccess: () =>
+          showToast(
+            t('doctor.risk_updated', { level: t(RISK_LABEL_KEYS[riskLevel]) }),
+          ),
         onError: (error) => showToast(error.message),
       },
     );
@@ -72,8 +90,10 @@ export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.El
           <Ionicons name="arrow-back" size={26} color={COLORS.text} />
         </Pressable>
         <View style={styles.headerText}>
-          <Text style={styles.title}>{patientName || 'Patient'}</Text>
-          <Text style={styles.subtitle}>Last 30 days</Text>
+          <Text style={styles.title}>
+            {patientName || t('care_alert.patient')}
+          </Text>
+          <Text style={styles.subtitle}>{t('doctor.last_30_days')}</Text>
         </View>
       </View>
       {summary.isLoading ? (
@@ -82,12 +102,12 @@ export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.El
         </View>
       ) : summary.isError ? (
         <View style={styles.state}>
-          <Text style={styles.error}>{summary.error.message}</Text>
+          <Text style={styles.error}>{t('errors.server_error')}</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Risk level</Text>
+            <Text style={styles.sectionTitle}>{t('doctor.risk_level')}</Text>
             <View style={styles.segmented}>
               {LEVELS.map((level) => {
                 const selected = patient.data?.riskLevel === level;
@@ -104,7 +124,7 @@ export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.El
                         selected && styles.segmentLabelSelected,
                       ]}
                     >
-                      {level}
+                      {t(RISK_LABEL_KEYS[level])}
                     </Text>
                   </Pressable>
                 );
@@ -113,11 +133,11 @@ export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.El
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Event counts</Text>
+            <Text style={styles.sectionTitle}>{t('doctor.event_counts')}</Text>
             {COUNT_ROWS.map((row) => (
               <View key={row.key} style={styles.countRow}>
                 <View style={[styles.dot, { backgroundColor: row.color }]} />
-                <Text style={styles.countLabel}>{row.label}</Text>
+                <Text style={styles.countLabel}>{t(row.labelKey)}</Text>
                 <Text style={styles.countValue}>
                   {summary.data?.counts[row.key] ?? 0}
                 </Text>
@@ -126,7 +146,7 @@ export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.El
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Weekly frequency</Text>
+            <Text style={styles.sectionTitle}>{t('doctor.weekly_frequency')}</Text>
             {(summary.data?.eventsByWeek ?? []).map((week) => {
               const total = week.zoneExit + week.zoneExitEscalated + week.sosTriggered;
               return (
@@ -142,7 +162,7 @@ export function DoctorPatientSummaryScreen({ route, navigation }: Props): JSX.El
               );
             })}
             {summary.data?.eventsByWeek.length === 0 && (
-              <Text style={styles.empty}>No events in this window.</Text>
+              <Text style={styles.empty}>{t('doctor.no_events')}</Text>
             )}
           </View>
         </ScrollView>

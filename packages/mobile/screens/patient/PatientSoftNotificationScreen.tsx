@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 
 import { useRespondToSoftNotification } from '../../api/hooks/useSafeZone';
 import {
@@ -22,6 +23,7 @@ export function PatientSoftNotificationScreen({
   route,
   navigation,
 }: Props): JSX.Element {
+  const { t } = useTranslation();
   const response = useRespondToSoftNotification();
   const [confirmation, setConfirmation] = useState<string | null>(null);
 
@@ -38,8 +40,8 @@ export function PatientSoftNotificationScreen({
         onSuccess: () =>
           setConfirmation(
             value === 'OKAY'
-              ? 'Thanks — your care circle knows you are okay.'
-              : 'Help request sent to your care circle.',
+              ? t('soft_check.okay_confirmation')
+              : t('soft_check.help_confirmation'),
           ),
       },
     );
@@ -57,21 +59,22 @@ export function PatientSoftNotificationScreen({
           <>
             <Ionicons name="home-outline" size={64} color={COLORS.primary} />
             <Text style={styles.message}>
-              You're a bit far from home — everything okay?
+              {t('soft_check.question')}
             </Text>
             {response.isError && (
-              <Text style={styles.error}>{response.error.message}</Text>
+              <Text style={styles.error}>{t('errors.server_error')}</Text>
             )}
             <Pressable
               disabled={response.isPending}
               onPress={() => answer('OKAY')}
               style={[styles.button, styles.okButton]}
               accessibilityRole="button"
+              accessibilityLabel={t('soft_check.okay')}
             >
               {response.isPending ? (
                 <ActivityIndicator color={COLORS.white} />
               ) : (
-                <Text style={styles.buttonLabel}>I'm okay</Text>
+                <Text style={styles.buttonLabel}>{t('soft_check.okay')}</Text>
               )}
             </Pressable>
             <Pressable
@@ -79,8 +82,9 @@ export function PatientSoftNotificationScreen({
               onPress={() => answer('NEED_HELP')}
               style={[styles.button, styles.helpButton]}
               accessibilityRole="button"
+              accessibilityLabel={t('soft_check.need_help')}
             >
-              <Text style={styles.helpLabel}>I need help</Text>
+              <Text style={styles.helpLabel}>{t('soft_check.need_help')}</Text>
             </Pressable>
           </>
         )}

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, FONTS, SPACING, SIZES } from '../constants';
 import { HomeScreen } from '../screens/patient/HomeScreen';
 import { ContactsScreen } from '../screens/patient/ContactsScreen';
+import { SettingsScreen } from '../screens/family/SettingsScreen';
 import type { PatientTabParamList } from './types';
 
 const Tab = createBottomTabNavigator<PatientTabParamList>();
@@ -24,6 +25,7 @@ interface TabIcons {
 const PATIENT_TAB_ICONS: Record<keyof PatientTabParamList, TabIcons> = {
   Home: { active: 'checkmark-circle', inactive: 'checkmark-circle-outline' },
   Contacts: { active: 'call', inactive: 'call-outline' },
+  Settings: { active: 'settings', inactive: 'settings-outline' },
 };
 
 export function PatientNavigator(): JSX.Element {
@@ -84,6 +86,24 @@ export function PatientNavigator(): JSX.Element {
                 focused
                   ? PATIENT_TAB_ICONS.Contacts.active
                   : PATIENT_TAB_ICONS.Contacts.inactive
+              }
+              size={SIZES.TAB_ICON_LARGE}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{
+          tabBarLabel: t('screens.settings'),
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons
+              name={
+                focused
+                  ? PATIENT_TAB_ICONS.Settings.active
+                  : PATIENT_TAB_ICONS.Settings.inactive
               }
               size={SIZES.TAB_ICON_LARGE}
               color={color}

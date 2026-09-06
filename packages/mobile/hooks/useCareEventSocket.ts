@@ -25,8 +25,14 @@ export function useCareEventSocket(
     if (!enabled) return undefined;
 
     const { token, user } = useAuthStore.getState();
-    const patientIds =
-      user?.linkedPatientIds ?? (user?.linkedPatientId ? [user.linkedPatientId] : []);
+    const patientIds = Array.isArray(user?.linkedPatientIds)
+      ? user.linkedPatientIds.filter(
+          (patientId) =>
+            typeof patientId === 'string' && patientId.length > 0,
+        )
+      : typeof user?.linkedPatientId === 'string' && user.linkedPatientId.length > 0
+        ? [user.linkedPatientId]
+        : [];
     const socket = io(`${API_URL}/location`, {
       auth: { token },
       transports: ['websocket'],

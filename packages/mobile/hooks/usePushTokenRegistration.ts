@@ -13,14 +13,16 @@ export function usePushTokenRegistration(enabled: boolean): void {
     let cancelled = false;
 
     void (async () => {
-      await setupAndroidNotificationChannel();
-      const token = await fetchExpoPushToken();
-      if (cancelled || token === null) {
-        return;
-      }
       try {
+        await setupAndroidNotificationChannel();
+        const token = await fetchExpoPushToken();
+        if (cancelled || token === null) {
+          return;
+        }
         await registerPushTokenOnBackend(token);
       } catch {
+        // Push is best-effort (and remote push tokens are unavailable in
+        // Expo Go on recent SDKs). It must never block auth or navigation.
         return;
       }
     })();

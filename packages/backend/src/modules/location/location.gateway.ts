@@ -1,6 +1,7 @@
 import { Inject, Logger, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { randomUUID } from 'crypto';
 import {
   ConnectedSocket,
   MessageBody,
@@ -15,16 +16,21 @@ import { SkipThrottle } from '@nestjs/throttler';
 import type { Queue } from 'bull';
 import { Namespace, Socket } from 'socket.io';
 
-import { Role } from '@prisma/client';
+import { ConsentStatus } from '@prisma/client';
 import { AuthenticatedUser } from '../../common/interfaces/auth.interface';
 import { extractWsUser } from '../../common/guards/ws-jwt.guard';
 import { WsJwtGuard } from '../../common/guards/ws-jwt.guard';
 import { createValidationPipe } from '../../common/pipes/validation.pipe';
 import { ActivityService } from '../activity/activity.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UsersService } from '../users/users.service';
 import { LocationService } from './location.service';
 import { SubscribePatientDto, UpdateLocationDto } from './dto/location.dto';
-import { SAFE_ZONE_CHECK_JOB, safeZoneCheckJobId, SafeZoneCheckJobData } from '../safezone/types/safezone.job';
+import {
+  SAFE_ZONE_CHECK_JOB,
+  safeZoneCheckJobId,
+  SafeZoneCheckJobData,
+} from '../safezone/types/safezone.job';
 /** Room name for a patient's live-location broadcast channel. */
 export const patientRoom = (patientId: string): string => `patient-${patientId}`;
 
@@ -89,6 +95,7 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
     private readonly locationService: LocationService,
     private readonly activityService: ActivityService,
     private readonly prisma: PrismaService,
+    private readonly usersService: UsersService,
     @Inject('BullQueue_safezone') private readonly safeZoneQueue: Queue,
   ) {}
 
@@ -141,11 +148,16 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
 
     const patient = await this.prisma.patient.findUnique({
       where: { id: payload.patientId },
-      select: { userId: true },
+      select: { userId: true, consentStatus: true },
     });
 
     if (!patient || patient.userId !== user.id) {
       throw new WsException('Forbidden: you may only publish your own location');
+    }
+    if (patient.consentStatus === ConsentStatus.REVOKED) {
+      throw new WsException(
+        'Location tracking is disabled because consent was revoked',
+      );
     }
 
     const recordedAt = new Date();
@@ -194,8 +206,10 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
       );
     }
 
-    // Queue SafeZone check (haversine evaluation) via Bull — idempotent per patient
-    const checkJobId = safeZoneCheckJobId(payload.patientId);
+    // Each ping needs its own payload. Bull preserves an existing job with the
+    // same id rather than replacing it, so a per-check id prevents stale GPS
+    // data from winning during a burst of updates.
+    const checkJobId = safeZoneCheckJobId(payload.patientId, randomUUID());
     await this.safeZoneQueue.add(
       SAFE_ZONE_CHECK_JOB,
       {
@@ -209,7 +223,7 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
         jobId: checkJobId,
         removeOnComplete: true,
         removeOnFail: 50,
-        attempts: 1, // Time-sensitive; latest ping overwrites via same jobId
+        attempts: 1,
       },
     );
 
@@ -252,33 +266,18 @@ export class LocationGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   /**
-   * Authorization matrix for live-location access:
-   * PATIENT → own profile only; FAMILY → approved links;
-   * DOCTOR → all patients (clinic staff).
+   * Uses the same central authorization and consent-revocation policy as REST
+   * patient-data endpoints, so revoked consent also blocks room membership.
    */
   private async canAccessPatient(
     user: AuthenticatedUser,
     patientId: string,
   ): Promise<boolean> {
-    switch (user.role) {
-      case Role.PATIENT: {
-        const own = await this.prisma.patient.findUnique({
-          where: { userId: user.id },
-          select: { id: true },
-        });
-        return own?.id === patientId;
-      }
-      case Role.FAMILY: {
-        const link = await this.prisma.familyMember.findFirst({
-          where: { userId: user.id, patientId, status: 'APPROVED' },
-          select: { id: true },
-        });
-        return Boolean(link);
-      }
-      case Role.DOCTOR:
-        return true;
-      default:
-        return false;
+    try {
+      await this.usersService.assertPatientAccess(user, patientId);
+      return true;
+    } catch {
+      return false;
     }
   }
 

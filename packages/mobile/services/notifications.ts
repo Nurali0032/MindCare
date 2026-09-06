@@ -97,11 +97,11 @@ interface EasExtraConfig {
 }
 
 export async function fetchExpoPushToken(): Promise<string | null> {
-  const granted = await ensureNotificationPermissions();
-  if (!granted) {
-    return null;
-  }
   try {
+    const granted = await ensureNotificationPermissions();
+    if (!granted) {
+      return null;
+    }
     const extra = Constants.expoConfig?.extra as EasExtraConfig | undefined;
     const projectId = extra?.eas?.projectId;
     const { data } = await Notifications.getExpoPushTokenAsync(

@@ -149,7 +149,7 @@ export const locationKeys = {
     [...locationKeys.all, 'history', patientId] as const,
 };
 
-export function usePatientLocation(patientId: string | undefined) {
+export function usePatientLocation(patientId: string | null | undefined) {
   return useQuery<Location[], Error>({
     queryKey: locationKeys.history(patientId ?? ''),
     queryFn: async () => {
@@ -162,7 +162,7 @@ export function usePatientLocation(patientId: string | undefined) {
       );
       return data;
     },
-    enabled: patientId !== undefined && patientId.length > 0,
+    enabled: typeof patientId === 'string' && patientId.length > 0,
     staleTime: LOCATION_HISTORY_STALE_TIME_MS,
   });
 }

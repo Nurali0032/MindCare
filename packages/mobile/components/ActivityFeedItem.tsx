@@ -19,6 +19,19 @@ const TYPE_COLORS: Record<ActivityEventType, string> = {
   ACKNOWLEDGED_BY_PATIENT: COLORS.accent,
 };
 
+const TYPE_LABEL_KEYS: Record<ActivityEventType, string> = {
+  TASK_CREATED: 'activity.events.task_created',
+  TASK_DONE: 'activity.events.task_done',
+  TASK_MISSED: 'activity.events.task_missed',
+  LOCATION_CHANGED: 'activity.events.location_changed',
+  SOS_TRIGGERED: 'activity.events.sos_triggered',
+  REMINDER_SENT: 'activity.events.reminder_sent',
+  ZONE_EXIT: 'activity.events.zone_exit',
+  ZONE_EXIT_ESCALATED: 'activity.events.zone_exit_escalated',
+  DEVICE_OFFLINE: 'activity.events.device_offline',
+  ACKNOWLEDGED_BY_PATIENT: 'activity.events.acknowledged_by_patient',
+};
+
 interface ActivityFeedItemProps {
   event: ActivityEvent;
   isLast?: boolean;
@@ -39,7 +52,7 @@ function ActivityFeedItemBase({
     <View style={[styles.row, !isLast && styles.separator]}>
       <View style={[styles.dot, { backgroundColor: TYPE_COLORS[event.type] }]} />
       <View style={styles.center}>
-        <Text style={styles.description}>{event.description ?? event.title}</Text>
+        <Text style={styles.description}>{t(TYPE_LABEL_KEYS[event.type])}</Text>
         <Text style={styles.relative}>{relativeTime}</Text>
       </View>
       <Text style={styles.exact}>{exactTime}</Text>

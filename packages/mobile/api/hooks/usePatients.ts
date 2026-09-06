@@ -55,7 +55,7 @@ export const patientKeys = {
     [...patientKeys.all, 'list', ...[...patientIds].sort()] as const,
 };
 
-export function usePatient(patientId: string | undefined) {
+export function usePatient(patientId: string | null | undefined) {
   return useQuery<Patient, Error>({
     queryKey: patientKeys.detail(patientId ?? ''),
     queryFn: async () => {
@@ -69,17 +69,20 @@ export function usePatient(patientId: string | undefined) {
       }
       return patient;
     },
-    enabled: patientId !== undefined && patientId.length > 0,
+    enabled: typeof patientId === 'string' && patientId.length > 0,
   });
 }
 
-export function usePatients(patientIds: string[]) {
+export function usePatients(patientIds: string[] | null | undefined) {
+  const safePatientIds = Array.isArray(patientIds)
+    ? patientIds.filter((id) => typeof id === 'string' && id.length > 0)
+    : [];
   return useQuery<Patient[], Error>({
-    queryKey: patientKeys.listByIds(patientIds),
+    queryKey: patientKeys.listByIds(safePatientIds),
     queryFn: async () => {
       const patients = await fetchApprovedPatients();
-      return patients.filter((patient) => patientIds.includes(patient.id));
+      return patients.filter((patient) => safePatientIds.includes(patient.id));
     },
-    enabled: patientIds.length > 0,
+    enabled: safePatientIds.length > 0,
   });
 }

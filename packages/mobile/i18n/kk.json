@@ -65,12 +65,77 @@
     "title": "Белсенділік",
     "today": "Бүгін",
     "yesterday": "Кеше",
-    "empty": "Оқиғалар жоқ"
+    "empty": "Оқиғалар жоқ",
+    "events": {
+      "task_created": "Тапсырма жасалды",
+      "task_done": "Тапсырма орындалды",
+      "task_missed": "Тапсырма өткізіліп алынды",
+      "location_changed": "Орналасқан жері жаңартылды",
+      "sos_triggered": "SOS дабылы іске қосылды",
+      "reminder_sent": "Еске салу жіберілді",
+      "zone_exit": "SafeZone аумағынан шықты",
+      "zone_exit_escalated": "SafeZone дабылы 2-деңгейге көтерілді",
+      "device_offline": "Құрылғы желіден тыс",
+      "acknowledged_by_patient": "Науқас қауіпсіз екенін растады"
+    }
   },
   "settings": {
     "language": "Тіл",
     "plan": "Жоспар: айына {{price}} ₸",
     "logout": "Шығу"
+  },
+  "safezone": {
+    "setup_title": "SafeZone баптауы",
+    "setup_hint": "Белгіні сүйреңіз немесе картаны түртіңіз",
+    "radius": "Радиус",
+    "set": "SafeZone орнату",
+    "adjust": "SafeZone өзгерту",
+    "save": "SafeZone сақтау",
+    "saved": "SafeZone сақталды",
+    "default_name": "Үй",
+    "patient_must_create": "Қамқоршы өзгертпес бұрын алғашқы SafeZone аумағын науқас жасауы керек."
+  },
+  "soft_check": {
+    "question": "Үйден сәл алыстап кеттіңіз — бәрі дұрыс па?",
+    "okay": "Менде бәрі жақсы",
+    "need_help": "Маған көмек керек",
+    "okay_confirmation": "Рақмет — қамқоршыларыңыз сіздің қауіпсіз екеніңізді білді.",
+    "help_confirmation": "Көмек сұрауы қамқоршыларыңызға жіберілді."
+  },
+  "care_alert": {
+    "level_1": "SafeZone аумағынан шығу: 1-деңгей",
+    "level_2": "2-деңгейлі дабыл",
+    "device_offline": "Құрылғы желіден тыс",
+    "patient": "Науқас",
+    "offline_explanation": "Орналасқан жер туралы жаңартулар тоқтады. Құрылғы байланысын тексеріңіз немесе науқасқа хабарласыңыз.",
+    "last_update": "Соңғы жаңарту: {{time}}",
+    "open_live_location": "Нақты уақыттағы орнын ашу",
+    "back_to_dashboard": "Басты бетке оралу"
+  },
+  "doctor": {
+    "dashboard": "Дәрігер панелі",
+    "approved_patients": "Рұқсат берілген науқастар",
+    "no_approved_patients": "Рұқсат берілген науқастар әзірше жоқ.",
+    "wandering_summary": "Кезу жағдайларының қорытындысы",
+    "last_30_days": "Соңғы 30 күн",
+    "risk_level": "Қауіп деңгейі",
+    "risk_updated": "Қауіп деңгейі «{{level}}» болып орнатылды",
+    "event_counts": "Оқиғалар саны",
+    "weekly_frequency": "Апталық жиілік",
+    "no_events": "Осы кезеңде оқиғалар жоқ.",
+    "safezone_exits": "SafeZone аумағынан шығу",
+    "level_2_escalations": "2-деңгейлі дабылдар",
+    "sos_events": "SOS оқиғалары",
+    "device_offline": "Құрылғының желіден тыс болуы"
+  },
+  "risk": {
+    "low": "Төмен",
+    "moderate": "Орташа",
+    "high": "Жоғары"
+  },
+  "units": {
+    "meters": "{{value}} м",
+    "kilometers": "{{value}} км"
   },
   "auth": {
     "login_title": "Кіру",
@@ -93,7 +158,18 @@
     "family": "Отбасы",
     "doctor": "Дәрігер"
   },
+  "relations": {
+    "son": "Ұлы",
+    "daughter": "Қызы",
+    "spouse": "Жұбайы",
+    "other": "Басқа"
+  },
   "sos": {
+    "hold_to_confirm": "SOS растау үшін 3 секунд басып тұрыңыз",
+    "keep_holding": "Басып тұрыңыз… Бас тарту үшін жіберіңіз",
+    "hold_hint": "SOS растау терезесін ашу үшін үш секунд басып тұрыңыз. Бас тарту үшін ертерек жіберіңіз.",
+    "confirm_hint": "SOS растау терезесін ашады.",
+    "cannot_hold": "Басып тұру қиын ба? SOS растау үшін түртіңіз",
     "button": "🆘 SOS — шұғыл шақыру",
     "confirm_title": "Шұғыл көмек шақыру ма?",
     "confirm_message": "Біз сіздің жақыныңызға қоңырау шаламыз.",

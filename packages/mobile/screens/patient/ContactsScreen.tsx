@@ -30,6 +30,13 @@ import type { PatientTabParamList } from '../../navigation/types';
 
 const GRID_COLUMNS = 2;
 
+const RELATION_LABEL_KEYS: Record<string, string> = {
+  son: 'relations.son',
+  daughter: 'relations.daughter',
+  spouse: 'relations.spouse',
+  other: 'relations.other',
+};
+
 type ContactsScreenProps = BottomTabScreenProps<
   PatientTabParamList,
   'Contacts'
@@ -66,8 +73,14 @@ export function ContactsScreen(_props: ContactsScreenProps): JSX.Element {
   }, [familyQuery.data]);
 
   const resolveRoleLabel = useCallback(
-    (relation: string) =>
-      relation.toLowerCase() === DOCTOR_RELATION ? t('contacts.doctor') : relation,
+    (relation: string) => {
+      const normalizedRelation = relation.trim().toLowerCase();
+      if (normalizedRelation === DOCTOR_RELATION) {
+        return t('contacts.doctor');
+      }
+      const labelKey = RELATION_LABEL_KEYS[normalizedRelation];
+      return labelKey !== undefined ? t(labelKey) : t('relations.other');
+    },
     [t],
   );
 

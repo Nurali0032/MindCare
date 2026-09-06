@@ -80,9 +80,14 @@ export function TasksScreen(_props: TasksScreenProps): JSX.Element {
   const user = useAuthStore((state) => state.user);
 
   const linkedPatientIds = useMemo(
-    () =>
-      user?.linkedPatientIds ??
-      (user?.linkedPatientId !== undefined ? [user.linkedPatientId] : []),
+    () => {
+      const ids = Array.isArray(user?.linkedPatientIds)
+        ? user.linkedPatientIds
+        : typeof user?.linkedPatientId === 'string'
+          ? [user.linkedPatientId]
+          : [];
+      return ids.filter((id) => typeof id === 'string' && id.length > 0);
+    },
     [user],
   );
 

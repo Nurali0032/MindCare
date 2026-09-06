@@ -117,6 +117,8 @@ export function LoginScreen({ navigation }: LoginScreenProps): JSX.Element {
   const {
     mutate: mutateLogin,
     isPending: isLoggingIn,
+    error: loginError,
+    reset: resetLogin,
   } = useLogin();
 
   const normalizedPhone = useMemo(
@@ -135,12 +137,21 @@ export function LoginScreen({ navigation }: LoginScreenProps): JSX.Element {
   const isSendingCode = sendOtpMutation.isPending;
 
   const handlePhoneChange = useCallback((text: string) => {
+    resetLogin();
     let digits = text.replace(/\D/g, '');
     if (digits.startsWith('8') && digits.length > 1) {
       digits = digits.slice(1);
     }
     setPhoneDigits(digits.slice(0, PHONE_NATIONAL_LENGTH));
-  }, []);
+  }, [resetLogin]);
+
+  const handleOtpChange = useCallback(
+    (value: string) => {
+      resetLogin();
+      setOtp(value);
+    },
+    [resetLogin],
+  );
 
   const handleSendCode = useCallback(() => {
     if (!canSubmitPhone || normalizedPhone === null || isSendingCode) {
@@ -203,10 +214,11 @@ export function LoginScreen({ navigation }: LoginScreenProps): JSX.Element {
   ]);
 
   const handleEditPhone = useCallback(() => {
+    resetLogin();
     setStep('phone');
     setOtp('');
     submittedOtpRef.current = '';
-  }, []);
+  }, [resetLogin]);
 
   const navigateToRegister = useCallback(() => {
     navigation.navigate('Register');
@@ -272,7 +284,20 @@ export function LoginScreen({ navigation }: LoginScreenProps): JSX.Element {
         ) : (
           <>
             <Text style={styles.label}>{t('auth.otp')}</Text>
-            <OtpInput value={otp} onChange={setOtp} editable={!isLoggingIn} />
+            <OtpInput
+              value={otp}
+              onChange={handleOtpChange}
+              editable={!isLoggingIn}
+            />
+            {loginError !== null && (
+              <Text
+                style={styles.errorText}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
+                {loginError.message}
+              </Text>
+            )}
             <Pressable
               onPress={submitLogin}
               disabled={!isOtpComplete || isLoggingIn}
@@ -441,6 +466,12 @@ const styles = StyleSheet.create({
   },
   otpBoxFocused: {
     borderColor: COLORS.primary,
+  },
+  errorText: {
+    color: COLORS.danger,
+    fontSize: FONTS.SM,
+    marginTop: SPACING.SM,
+    textAlign: 'center',
   },
   linkRow: {
     flexDirection: 'row',

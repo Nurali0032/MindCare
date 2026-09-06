@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView from 'react-native-maps';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 
 import { usePatient } from '../../api/hooks/usePatients';
 import { usePatientLocation } from '../../api/hooks/useLocation';
@@ -25,16 +26,23 @@ import { useAuthStore } from '../../store/useAuthStore';
 type Props = NativeStackScreenProps<RootStackParamList, 'CaregiverAlert'>;
 
 export function CaregiverAlertScreen({ route, navigation }: Props): JSX.Element {
+  const { t, i18n } = useTranslation();
   const { patientId, patientName, eventType, timestamp } = route.params;
   const patient = usePatient(patientId);
   const locations = usePatientLocation(patientId);
   const latest = locations.data?.[locations.data.length - 1];
   const offline = eventType === 'DEVICE_OFFLINE';
   const role = useAuthStore((state) => state.user?.role);
+  const locale =
+    i18n.resolvedLanguage === 'kk'
+      ? 'kk-KZ'
+      : i18n.resolvedLanguage === 'ru'
+        ? 'ru-RU'
+        : 'en-GB';
   const level =
     eventType === 'ZONE_EXIT_ESCALATED'
-      ? 'Level 2 escalation'
-      : 'Level 1 SafeZone exit';
+      ? t('care_alert.level_2')
+      : t('care_alert.level_1');
 
   return (
     <SafeAreaView style={[styles.screen, offline && styles.offlineScreen]}>
@@ -48,17 +56,18 @@ export function CaregiverAlertScreen({ route, navigation }: Props): JSX.Element 
             size={54}
             color={offline ? COLORS.info : COLORS.danger}
           />
-          <Text style={styles.title}>{offline ? 'Device offline' : level}</Text>
+          <Text style={styles.title}>
+            {offline ? t('care_alert.device_offline') : level}
+          </Text>
           <Text style={styles.patientName}>
-            {patientName ?? patient.data?.name ?? 'Patient'}
+            {patientName ?? patient.data?.name ?? t('care_alert.patient')}
           </Text>
           <Text style={styles.timestamp}>
-            {new Date(timestamp ?? Date.now()).toLocaleString()}
+            {new Date(timestamp ?? Date.now()).toLocaleString(locale)}
           </Text>
           {offline && (
             <Text style={styles.offlineCopy}>
-              Location updates have stopped. Check the device connection or contact the
-              patient.
+              {t('care_alert.offline_explanation')}
             </Text>
           )}
         </View>
@@ -80,7 +89,9 @@ export function CaregiverAlertScreen({ route, navigation }: Props): JSX.Element 
               />
             </MapView>
             <Text style={styles.mapCaption}>
-              Last update: {new Date(latest.recordedAt).toLocaleString()}
+              {t('care_alert.last_update', {
+                time: new Date(latest.recordedAt).toLocaleString(locale),
+              })}
             </Text>
           </View>
         )}
@@ -97,7 +108,9 @@ export function CaregiverAlertScreen({ route, navigation }: Props): JSX.Element 
             style={styles.primaryButton}
           >
             <Text style={styles.primaryLabel}>
-              {role === 'FAMILY' ? 'Open live location' : 'Back to dashboard'}
+              {role === 'FAMILY'
+                ? t('care_alert.open_live_location')
+                : t('care_alert.back_to_dashboard')}
             </Text>
           </Pressable>
         )}

@@ -99,7 +99,7 @@ const DashboardHeader = memo(function DashboardHeader({
           onPress={onOpenSafeZone}
           style={styles.safeZoneButton}
           accessibilityRole="button"
-          accessibilityLabel="Adjust SafeZone"
+          accessibilityLabel={t('safezone.adjust')}
         >
           <Ionicons name="shield-checkmark-outline" size={22} color={COLORS.primary} />
         </Pressable>
@@ -290,7 +290,7 @@ export function DashboardScreen(_props: DashboardScreenProps): JSX.Element {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ErrorBoundary>{content}</ErrorBoundary>
-      {patientId !== undefined && patientId.length > 0 && (
+      {typeof patientId === 'string' && patientId.length > 0 && (
         <>
           <FabButton onPress={openTaskModal} accessibilityLabel={t('actions.add')} />
           <CreateTaskModal

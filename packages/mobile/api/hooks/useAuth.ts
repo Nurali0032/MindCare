@@ -1,7 +1,10 @@
 import axios from 'axios';
 import { useMutation } from '@tanstack/react-query';
 import { apiClient, getApiErrorMessage } from '../client';
-import { useAuthStore } from '../../store/useAuthStore';
+import {
+  normalizeAuthUser,
+  useAuthStore,
+} from '../../store/useAuthStore';
 import i18n from '../../i18n';
 import type {
   AuthSession,
@@ -29,19 +32,27 @@ function toAppError(error: unknown): Error {
   return new Error(getApiErrorMessage(error));
 }
 
+type RawUserPayload = Omit<Partial<User>, 'linkedPatientId' | 'linkedPatientIds'> & {
+  linkedPatientId?: string | null;
+  linkedPatientIds?: Array<string | null> | null;
+};
+
 interface RawAuthPayload {
-  user?: Partial<User> | null;
-  accessToken?: string;
-  refreshToken?: string;
-  access_token?: string;
-  refresh_token?: string;
+  user?: RawUserPayload | null;
+  accessToken?: string | null;
+  refreshToken?: string | null;
+  access_token?: string | null;
+  refresh_token?: string | null;
 }
 
 async function resolveAuthSession(rawBody: unknown): Promise<AuthSession> {
+  if (rawBody === null || typeof rawBody !== 'object') {
+    throw new Error(i18n.t('errors.auth_error'));
+  }
   const raw = rawBody as RawAuthPayload;
   const accessToken = raw.accessToken ?? raw.access_token;
   const refreshToken = raw.refreshToken ?? raw.refresh_token ?? '';
-  if (accessToken === undefined) {
+  if (typeof accessToken !== 'string' || accessToken.length === 0) {
     throw new Error(i18n.t('errors.auth_error'));
   }
 
@@ -50,30 +61,45 @@ async function resolveAuthSession(rawBody: unknown): Promise<AuthSession> {
   // linkedPatientId/Ids — refetch /users/me for the complete profile.
   if (
     profile === undefined ||
-    profile.id === undefined ||
-    profile.linkedPatientId === undefined
+    typeof profile.id !== 'string' ||
+    (profile.linkedPatientId === undefined &&
+      profile.linkedPatientIds === undefined)
   ) {
-    const { data } = await apiClient.get<Partial<User>>('/users/me', {
+    const { data } = await apiClient.get<RawUserPayload>('/users/me', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     profile =
       profile === undefined ? data : { ...profile, ...data };
   }
-  if (profile === undefined || profile.id === undefined) {
+  if (
+    profile === undefined ||
+    typeof profile.id !== 'string' ||
+    profile.id.length === 0
+  ) {
     throw new Error(i18n.t('errors.server_error'));
   }
 
-  const user: User = {
+  const linkedPatientIds = Array.isArray(profile.linkedPatientIds)
+    ? profile.linkedPatientIds.filter(
+        (id): id is string => typeof id === 'string' && id.length > 0,
+      )
+    : [];
+  const linkedPatientId =
+    typeof profile.linkedPatientId === 'string' &&
+    profile.linkedPatientId.length > 0
+      ? profile.linkedPatientId
+      : linkedPatientIds[0];
+  const user = normalizeAuthUser({
     id: profile.id,
     name: profile.name ?? '',
     phone: profile.phone ?? '',
     role: profile.role ?? 'PATIENT',
     language: profile.language ?? (i18n.language as Language),
-    linkedPatientId: profile.linkedPatientId,
-    linkedPatientIds: profile.linkedPatientIds,
+    linkedPatientId,
+    linkedPatientIds,
     avatarUrl: profile.avatarUrl,
     createdAt: profile.createdAt ?? new Date().toISOString(),
-  };
+  });
 
   return { user, accessToken, refreshToken };
 }

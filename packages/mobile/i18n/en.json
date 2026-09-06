@@ -65,12 +65,77 @@
     "title": "Activity",
     "today": "Today",
     "yesterday": "Yesterday",
-    "empty": "No events yet"
+    "empty": "No events yet",
+    "events": {
+      "task_created": "Task created",
+      "task_done": "Task completed",
+      "task_missed": "Task missed",
+      "location_changed": "Location updated",
+      "sos_triggered": "SOS alert triggered",
+      "reminder_sent": "Reminder sent",
+      "zone_exit": "Left the SafeZone",
+      "zone_exit_escalated": "SafeZone alert escalated to level 2",
+      "device_offline": "Device offline",
+      "acknowledged_by_patient": "Patient confirmed they are okay"
+    }
   },
   "settings": {
     "language": "Language",
     "plan": "Plan: {{price}} ₸ / month",
     "logout": "Log out"
+  },
+  "safezone": {
+    "setup_title": "SafeZone setup",
+    "setup_hint": "Drag the pin or tap the map",
+    "radius": "Radius",
+    "set": "Set SafeZone",
+    "adjust": "Adjust SafeZone",
+    "save": "Save SafeZone",
+    "saved": "SafeZone saved",
+    "default_name": "Home",
+    "patient_must_create": "The patient must create the first SafeZone before a caregiver can adjust it."
+  },
+  "soft_check": {
+    "question": "You're a bit far from home — everything okay?",
+    "okay": "I'm okay",
+    "need_help": "I need help",
+    "okay_confirmation": "Thanks — your care circle knows you are okay.",
+    "help_confirmation": "Help request sent to your care circle."
+  },
+  "care_alert": {
+    "level_1": "Level 1 SafeZone exit",
+    "level_2": "Level 2 escalation",
+    "device_offline": "Device offline",
+    "patient": "Patient",
+    "offline_explanation": "Location updates have stopped. Check the device connection or contact the patient.",
+    "last_update": "Last update: {{time}}",
+    "open_live_location": "Open live location",
+    "back_to_dashboard": "Back to dashboard"
+  },
+  "doctor": {
+    "dashboard": "Doctor dashboard",
+    "approved_patients": "Approved patients",
+    "no_approved_patients": "No approved patients yet.",
+    "wandering_summary": "Wandering summary",
+    "last_30_days": "Last 30 days",
+    "risk_level": "Risk level",
+    "risk_updated": "Risk level set to {{level}}",
+    "event_counts": "Event counts",
+    "weekly_frequency": "Weekly frequency",
+    "no_events": "No events in this window.",
+    "safezone_exits": "SafeZone exits",
+    "level_2_escalations": "Level 2 escalations",
+    "sos_events": "SOS events",
+    "device_offline": "Device offline"
+  },
+  "risk": {
+    "low": "Low",
+    "moderate": "Moderate",
+    "high": "High"
+  },
+  "units": {
+    "meters": "{{value}} m",
+    "kilometers": "{{value}} km"
   },
   "auth": {
     "login_title": "Sign in",
@@ -93,7 +158,18 @@
     "family": "Family",
     "doctor": "Doctor"
   },
+  "relations": {
+    "son": "Son",
+    "daughter": "Daughter",
+    "spouse": "Spouse",
+    "other": "Other"
+  },
   "sos": {
+    "hold_to_confirm": "Hold for 3 seconds to confirm SOS",
+    "keep_holding": "Keep holding… Release to cancel",
+    "hold_hint": "Hold for three seconds to open the SOS confirmation. Release early to cancel.",
+    "confirm_hint": "Opens the SOS confirmation dialog.",
+    "cannot_hold": "Can’t hold? Tap to confirm SOS",
     "button": "🆘 SOS — emergency call",
     "confirm_title": "Call for emergency help?",
     "confirm_message": "We will call your family member.",

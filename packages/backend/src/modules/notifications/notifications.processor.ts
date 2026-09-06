@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { Processor, Process } from '@nestjs/bull';
+import { ConsentStatus } from '@prisma/client';
 
+import { ALMATY_TIME_ZONE } from '../../common/utils/datetime.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from './notifications.service';
 import { TASK_REMINDER_JOB, TaskReminderJobData } from './types/task-reminder.job';
@@ -55,10 +57,17 @@ export class NotificationsProcessor {
       this.logger.log(`Task "${task.title}" already done — reminder skipped`);
       return;
     }
+    if (task.patient.consentStatus === ConsentStatus.REVOKED) {
+      this.logger.warn(
+        `Task reminder for ${taskId} skipped: patient consent has been revoked`,
+      );
+      return;
+    }
 
     const scheduledTime = task.scheduledAt.toLocaleTimeString('en-GB', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: ALMATY_TIME_ZONE,
     });
     const title = 'Task reminder';
     const body = `"${task.title}" (${task.category.toLowerCase()}) is scheduled for ${scheduledTime}. Don't forget!`;

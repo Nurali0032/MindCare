@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -42,6 +42,7 @@ type HomeScreenProps = BottomTabScreenProps<PatientTabParamList, 'Home'>;
 
 export function HomeScreen(_props: HomeScreenProps): JSX.Element {
   const { t } = useTranslation();
+  const [sosHeight, setSosHeight] = useState(CONTENT_BOTTOM_PADDING);
   // Data endpoints require the patient profile id, not the user id.
   const patientId = useAuthStore((state) => state.user?.linkedPatientId ?? null);
   const userName = useAuthStore((state) => state.user?.name ?? '');
@@ -143,7 +144,10 @@ export function HomeScreen(_props: HomeScreenProps): JSX.Element {
     content = (
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: sosHeight + SPACING.XXL },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.greeting}>{t(greetingKey, { name: userName })}</Text>
@@ -170,12 +174,16 @@ export function HomeScreen(_props: HomeScreenProps): JSX.Element {
             onPress={() => navigationRef.navigate('SafeZoneSetup', { patientId })}
             style={styles.safeZoneButton}
           >
-            <Text style={styles.safeZoneButtonLabel}>Set SafeZone</Text>
+            <Text style={styles.safeZoneButtonLabel}>{t('safezone.set')}</Text>
           </Pressable>
         </View>
       )}
       <ErrorBoundary>{content}</ErrorBoundary>
-      <SOSButton contacts={familyMembers} patientId={patientId} />
+      <SOSButton
+        contacts={familyMembers}
+        patientId={patientId}
+        onLayout={(event) => setSosHeight(event.nativeEvent.layout.height)}
+      />
     </SafeAreaView>
   );
 }

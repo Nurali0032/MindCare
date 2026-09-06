@@ -18,6 +18,13 @@ export async function registerPushTokenOnBackend(
 }
 
 /** Clears the device token on logout so pushes stop for this device. */
-export async function unregisterPushTokenOnBackend(): Promise<void> {
-  await apiClient.delete('/users/me/fcm-token');
+export async function unregisterPushTokenOnBackend(
+  accessToken?: string,
+): Promise<void> {
+  await apiClient.delete('/users/me/fcm-token', {
+    headers:
+      accessToken !== undefined
+        ? { Authorization: `Bearer ${accessToken}` }
+        : undefined,
+  });
 }

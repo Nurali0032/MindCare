@@ -12,9 +12,9 @@ import * as Haptics from 'expo-haptics';
 import { COLORS, FONTS, RADIUS, SPACING, SIZES } from '../constants';
 
 interface ContactButtonProps {
-  name: string;
+  name?: string | null;
   role: string;
-  phone: string;
+  phone?: string | null;
   photoUrl?: string;
 }
 
@@ -24,30 +24,45 @@ export function ContactButton({
   phone,
   photoUrl,
 }: ContactButtonProps): JSX.Element {
+  const displayName =
+    typeof name === 'string' && name.trim().length > 0 ? name.trim() : role;
+  const callablePhone =
+    typeof phone === 'string' && phone.trim().length > 0
+      ? phone.trim()
+      : null;
   const initials = useMemo(
     () =>
-      name
+      displayName
         .split(' ')
         .filter(Boolean)
         .slice(0, 2)
         .map((word) => word.charAt(0).toUpperCase())
         .join(''),
-    [name],
+    [displayName],
   );
 
   const handlePress = useCallback(() => {
+    if (callablePhone === null) {
+      return;
+    }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
       () => undefined,
     );
-    Linking.openURL(`tel:${phone}`).catch(() => undefined);
-  }, [phone]);
+    Linking.openURL(`tel:${callablePhone}`).catch(() => undefined);
+  }, [callablePhone]);
 
   return (
     <Pressable
       onPress={handlePress}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      disabled={callablePhone === null}
+      style={({ pressed }) => [
+        styles.button,
+        callablePhone === null && styles.disabled,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${role}`}
+      accessibilityLabel={`${displayName}, ${role}`}
+      accessibilityState={{ disabled: callablePhone === null }}
     >
       {photoUrl !== undefined ? (
         <Image source={{ uri: photoUrl }} style={styles.avatar} />
@@ -57,7 +72,7 @@ export function ContactButton({
         </View>
       )}
       <Text style={styles.name} numberOfLines={1}>
-        {name}
+        {displayName}
       </Text>
       <Text style={styles.role} numberOfLines={1}>
         {role}
@@ -82,6 +97,9 @@ const styles = StyleSheet.create({
   pressed: {
     backgroundColor: COLORS.successBackground,
     opacity: 0.9,
+  },
+  disabled: {
+    opacity: 0.55,
   },
   avatar: {
     width: SIZES.AVATAR,

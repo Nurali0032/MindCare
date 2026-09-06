@@ -9,6 +9,7 @@ export type AuthStackParamList = {
 export type PatientTabParamList = {
   Home: undefined;
   Contacts: undefined;
+  Settings: undefined;
 };
 
 export type FamilyTabParamList = {

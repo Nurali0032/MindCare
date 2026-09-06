@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bull';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 
@@ -19,6 +20,7 @@ import { LocationService } from './location.service';
   imports: [
     UsersModule,
     ActivityModule,
+    BullModule.registerQueue({ name: 'safezone' }),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({

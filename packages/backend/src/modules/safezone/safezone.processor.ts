@@ -1,17 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { Job, JobOptions } from 'bull';
 import { Processor, Process, InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
-import { ConsentStatus, SafeZoneState } from '@prisma/client';
+import { ActivityType, ConsentStatus, SafeZoneState } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { SafeZoneService, haversineDistance, isInsideZone } from './safezone.service';
+import { almatyHour } from '../../common/utils/datetime.util';
+import { SafeZoneService, haversineDistance } from './safezone.service';
 import { ActivityService } from '../activity/activity.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   SafeZoneCheckJobData,
   SAFE_ZONE_CHECK_JOB,
-  safeZoneCheckJobId,
   SafeZoneEscalationJobData,
   SAFE_ZONE_ESCALATION_JOB,
   safeZoneEscalationJobId,
@@ -20,11 +21,13 @@ import {
 /**
  * Thresholds for the state machine (configurable via env later).
  */
-const SUSTAINED_EXIT_MINUTES = 5;      // Level 1 delay: must be outside for this long
-const ESCALATION_DELAY_MINUTES = 15;   // Level 2 delay after Level 1 if no ack
-const NIGHT_START_HOUR = 22;           // 22:00
-const NIGHT_END_HOUR = 6;              // 06:00
+const SUSTAINED_EXIT_MINUTES = 5; // Level 1 delay: must be outside for this long
+const ESCALATION_DELAY_MINUTES = 15; // Level 2 delay after Level 1 if no ack
+const NIGHT_START_HOUR = 22; // 22:00
+const NIGHT_END_HOUR = 6; // 06:00
 const NIGHT_ESCALATION_DELAY_MINUTES = 2; // Night mode: escalate almost immediately
+const REENTRY_BUFFER_METERS = 25;
+const MAX_ZONE_DECISION_ACCURACY_METERS = 50;
 
 /**
  * Consumes jobs from the `safezone` Bull queue.
@@ -45,11 +48,10 @@ export class SafeZoneProcessor {
 
   /**
    * Handles a location ping: evaluates geofence and advances the state machine.
-   * Idempotent via deterministic jobId per patient (latest ping wins).
    */
   @Process(SAFE_ZONE_CHECK_JOB)
   async handleSafeZoneCheck(job: Job<SafeZoneCheckJobData>): Promise<void> {
-    const { patientId, latitude, longitude, recordedAt } = job.data;
+    const { patientId, latitude, longitude, accuracy, recordedAt } = job.data;
     this.logger.debug(`Evaluating SafeZone for patient ${patientId}`);
 
     // Fetch patient with SafeZone and current state in one query
@@ -57,6 +59,7 @@ export class SafeZoneProcessor {
       where: { id: patientId },
       select: {
         safeZoneState: true,
+        safeZoneIncidentId: true,
         safeZoneExitedAt: true,
         safeZoneAcknowledgedAt: true,
         consentStatus: true,
@@ -73,53 +76,78 @@ export class SafeZoneProcessor {
       },
     });
 
-    if (!patient || !patient.safeZone || !patient.safeZone.isActive) {
+    if (!patient) {
+      this.logger.debug(`Patient ${patientId} no longer exists — skipping`);
+      return;
+    }
+    if (patient.consentStatus === ConsentStatus.REVOKED) {
+      this.logger.warn(`SafeZone check skipped for ${patientId}: consent revoked`);
+      return;
+    }
+    if (!patient.safeZone || !patient.safeZone.isActive) {
       this.logger.debug(`No active SafeZone for patient ${patientId} — skipping`);
       return;
     }
 
+    if (accuracy !== undefined && accuracy > MAX_ZONE_DECISION_ACCURACY_METERS) {
+      this.logger.debug(
+        `SafeZone check skipped for ${patientId}: GPS accuracy ${accuracy} m is too low`,
+      );
+      return;
+    }
+
     const zone = patient.safeZone;
-    const isInside = isInsideZone(
+    const distance = haversineDistance(
       latitude,
       longitude,
       zone.centerLat,
       zone.centerLng,
-      zone.radiusMeters,
     );
+    const isInside = distance <= zone.radiusMeters;
+    const isSafelyInside =
+      distance <= Math.max(0, zone.radiusMeters - REENTRY_BUFFER_METERS);
 
     const now = new Date(recordedAt);
     const currentState = patient.safeZoneState;
-    const exitedAt = patient.safeZoneExitedAt;
-
-    // Night mode check
-    const hour = now.getHours();
-    const isNight = hour >= NIGHT_START_HOUR || hour < NIGHT_END_HOUR;
-
     // State machine transitions
     if (isInside) {
-      // Patient is back inside — reset state
-      if (currentState !== SafeZoneState.INSIDE) {
-        await this.transitionToInside(patientId, zone);
+      // Require a 25 m re-entry buffer. A single boundary reading must not
+      // cancel an active incident caused by normal GPS jitter.
+      if (currentState !== SafeZoneState.INSIDE && isSafelyInside) {
+        const transitioned = await this.transitionToInside(
+          patientId,
+          zone,
+          patient.safeZoneIncidentId,
+        );
+        if (transitioned) {
+          await this.cancelEscalationJob(patientId, patient.safeZoneIncidentId);
+        }
       }
-      // Cancel any pending escalation job
-      await this.cancelEscalationJob(patientId);
       return;
     }
 
     // Patient is OUTSIDE the zone
     if (currentState === SafeZoneState.INSIDE) {
-      // First exit detected — transition to EXITED, record exitedAt
-      await this.transitionToExited(patientId, now);
+      // Claim the transition atomically: only one simultaneous outside ping
+      // can start and schedule an incident.
+      const incidentId = randomUUID();
+      const transitioned = await this.transitionToExited(patientId, now, incidentId);
+      if (!transitioned) {
+        this.logger.debug(`SafeZone exit race lost for patient ${patientId}`);
+        return;
+      }
 
       // Schedule Level 1 check (sustained exit confirmation)
-      const delayMs = this.getLevel1DelayMs(isNight);
-      await this.scheduleLevel1Check(patientId, now, delayMs);
+      const delayMs = this.getLevel1DelayMs(this.isNight(now));
+      await this.scheduleLevel1Check(patientId, incidentId, now, delayMs);
       return;
     }
 
     if (currentState === SafeZoneState.EXITED) {
       // Already in EXITED state — the Level 1 job will handle escalation
-      this.logger.debug(`Patient ${patientId} already EXITED — waiting for Level 1 job`);
+      this.logger.debug(
+        `Patient ${patientId} already EXITED — waiting for Level 1 job`,
+      );
       return;
     }
 
@@ -135,7 +163,12 @@ export class SafeZoneProcessor {
    */
   @Process(SAFE_ZONE_ESCALATION_JOB)
   async handleEscalationCheck(job: Job<SafeZoneEscalationJobData>): Promise<void> {
-    const { patientId, exitedAt: originalExitedAtStr, isLevel2 = false } = job.data;
+    const {
+      patientId,
+      incidentId,
+      exitedAt: originalExitedAtStr,
+      isLevel2 = false,
+    } = job.data;
     this.logger.log(
       `${isLevel2 ? 'Level 2 escalation' : 'Level 1 sustained-exit'} check for patient ${patientId}`,
     );
@@ -144,10 +177,20 @@ export class SafeZoneProcessor {
       where: { id: patientId },
       select: {
         safeZoneState: true,
+        safeZoneIncidentId: true,
         safeZoneExitedAt: true,
         safeZoneAcknowledgedAt: true,
         consentStatus: true,
-        safeZone: { select: { id: true, name: true, centerLat: true, centerLng: true, radiusMeters: true, isActive: true } },
+        safeZone: {
+          select: {
+            id: true,
+            name: true,
+            centerLat: true,
+            centerLng: true,
+            radiusMeters: true,
+            isActive: true,
+          },
+        },
         userId: true,
         familyMembers: {
           where: { status: 'APPROVED' },
@@ -157,14 +200,34 @@ export class SafeZoneProcessor {
       },
     });
 
-    if (!patient || !patient.safeZone || !patient.safeZone.isActive) {
-      this.logger.debug(`SafeZone no longer active for patient ${patientId} — cancelling escalation`);
+    if (!patient) {
+      this.logger.debug(
+        `Patient ${patientId} no longer exists — cancelling escalation`,
+      );
+      return;
+    }
+    if (patient.consentStatus === ConsentStatus.REVOKED) {
+      this.logger.warn(`SafeZone escalation skipped for ${patientId}: consent revoked`);
+      return;
+    }
+    if (!patient.safeZone || !patient.safeZone.isActive) {
+      this.logger.debug(
+        `SafeZone no longer active for patient ${patientId} — cancelling escalation`,
+      );
       return;
     }
 
-    // Guard: only act if still in EXITED state with the same exitedAt
+    // Guard: only act on the exact exit incident that scheduled this job.
     if (patient.safeZoneState !== SafeZoneState.EXITED) {
-      this.logger.debug(`Patient ${patientId} no longer EXITED (state: ${patient.safeZoneState}) — skipping`);
+      this.logger.debug(
+        `Patient ${patientId} no longer EXITED (state: ${patient.safeZoneState}) — skipping`,
+      );
+      return;
+    }
+    if (patient.safeZoneIncidentId !== incidentId) {
+      this.logger.debug(
+        `SafeZone incident mismatch for ${patientId} — skipping stale job`,
+      );
       return;
     }
 
@@ -182,21 +245,26 @@ export class SafeZoneProcessor {
     });
 
     if (!latestLocation) {
-      this.logger.debug(`No location data for patient ${patientId} — cannot confirm exit`);
+      this.logger.debug(
+        `No location data for patient ${patientId} — cannot confirm exit`,
+      );
       return;
     }
 
     const zone = patient.safeZone;
-    const stillOutside = !isInsideZone(
+    const latestDistance = haversineDistance(
       latestLocation.lat,
       latestLocation.lng,
       zone.centerLat,
       zone.centerLng,
-      zone.radiusMeters,
     );
+    const stillOutside =
+      latestDistance > Math.max(0, zone.radiusMeters - REENTRY_BUFFER_METERS);
 
+    // A stale stationary location can remain outside for the full delay. That
+    // can create a false positive; this is an accepted MVP tradeoff favoring
+    // safety over a false negative.
     if (!stillOutside) {
-      // Patient returned inside during the delay — state already reset by check job
       this.logger.log(`Patient ${patientId} returned inside during delay — no alert`);
       return;
     }
@@ -208,7 +276,9 @@ export class SafeZoneProcessor {
         patient.safeZoneAcknowledgedAt &&
         patient.safeZoneAcknowledgedAt.getTime() >= originalExitedAt.getTime()
       ) {
-        this.logger.log(`Patient ${patientId} acknowledged SafeZone exit — Level 2 suppressed`);
+        this.logger.log(
+          `Patient ${patientId} acknowledged SafeZone exit — Level 2 suppressed`,
+        );
         return;
       }
 
@@ -239,21 +309,41 @@ export class SafeZoneProcessor {
       patient.consentStatus,
     );
 
-    const isNight = this.isNight(new Date());
-    const escalationDelayMs = isNight ? NIGHT_ESCALATION_DELAY_MINUTES * 60_000 : ESCALATION_DELAY_MINUTES * 60_000;
-    await this.scheduleLevel2Escalation(patientId, originalExitedAt, escalationDelayMs);
+    const isNight = this.isNight(originalExitedAt);
+    const escalationDelayMs = isNight
+      ? NIGHT_ESCALATION_DELAY_MINUTES * 60_000
+      : ESCALATION_DELAY_MINUTES * 60_000;
+    await this.scheduleLevel2Escalation(
+      patientId,
+      incidentId,
+      originalExitedAt,
+      escalationDelayMs,
+    );
   }
 
   /** Transitions state to INSIDE and logs activity. */
-  private async transitionToInside(patientId: string, zone: { name: string }): Promise<void> {
-    await this.prisma.patient.update({
-      where: { id: patientId },
+  private async transitionToInside(
+    patientId: string,
+    zone: { name: string },
+    incidentId: string | null,
+  ): Promise<boolean> {
+    const result = await this.prisma.patient.updateMany({
+      where: {
+        id: patientId,
+        safeZoneState: { in: [SafeZoneState.EXITED, SafeZoneState.ESCALATED] },
+        safeZoneIncidentId: incidentId,
+      },
       data: {
         safeZoneState: SafeZoneState.INSIDE,
+        safeZoneIncidentId: null,
         safeZoneExitedAt: null,
         safeZoneAcknowledgedAt: null,
       },
     });
+
+    if (result.count === 0) {
+      return false;
+    }
 
     await this.activityService.logEvent(
       patientId,
@@ -263,25 +353,46 @@ export class SafeZoneProcessor {
     );
 
     this.logger.log(`Patient ${patientId} transitioned to INSIDE`);
+    return true;
   }
 
   /** Transitions state to EXITED and records exitedAt. */
-  private async transitionToExited(patientId: string, exitedAt: Date): Promise<void> {
-    await this.prisma.patient.update({
-      where: { id: patientId },
+  private async transitionToExited(
+    patientId: string,
+    exitedAt: Date,
+    incidentId: string,
+  ): Promise<boolean> {
+    const result = await this.prisma.patient.updateMany({
+      where: {
+        id: patientId,
+        safeZoneState: SafeZoneState.INSIDE,
+        consentStatus: { not: ConsentStatus.REVOKED },
+      },
       data: {
         safeZoneState: SafeZoneState.EXITED,
+        safeZoneIncidentId: incidentId,
         safeZoneExitedAt: exitedAt,
         safeZoneAcknowledgedAt: null,
       },
     });
 
-    this.logger.log(`Patient ${patientId} transitioned to EXITED at ${exitedAt.toISOString()}`);
+    if (result.count === 0) {
+      return false;
+    }
+    this.logger.log(
+      `Patient ${patientId} transitioned to EXITED at ${exitedAt.toISOString()}`,
+    );
+    return true;
   }
 
   /** Schedules the Level 1 sustained-exit check job. */
-  private async scheduleLevel1Check(patientId: string, exitedAt: Date, delayMs: number): Promise<void> {
-    const jobId = safeZoneEscalationJobId(patientId);
+  private async scheduleLevel1Check(
+    patientId: string,
+    incidentId: string,
+    exitedAt: Date,
+    delayMs: number,
+  ): Promise<void> {
+    const jobId = safeZoneEscalationJobId(patientId, incidentId);
     const opts: JobOptions = {
       delay: delayMs,
       jobId,
@@ -290,13 +401,24 @@ export class SafeZoneProcessor {
       attempts: 1, // No retries for time-sensitive check
     };
 
-    await this.safeZoneQueue.add(SAFE_ZONE_ESCALATION_JOB, { patientId, exitedAt: exitedAt.toISOString() }, opts);
-    this.logger.debug(`Scheduled Level 1 check for patient ${patientId} in ${delayMs / 60_000} min`);
+    await this.safeZoneQueue.add(
+      SAFE_ZONE_ESCALATION_JOB,
+      { patientId, incidentId, exitedAt: exitedAt.toISOString() },
+      opts,
+    );
+    this.logger.debug(
+      `Scheduled Level 1 check for patient ${patientId} in ${delayMs / 60_000} min`,
+    );
   }
 
   /** Schedules the Level 2 escalation job. */
-  private async scheduleLevel2Escalation(patientId: string, exitedAt: Date, delayMs: number): Promise<void> {
-    const jobId = safeZoneEscalationJobId(patientId) + '-lvl2';
+  private async scheduleLevel2Escalation(
+    patientId: string,
+    incidentId: string,
+    exitedAt: Date,
+    delayMs: number,
+  ): Promise<void> {
+    const jobId = safeZoneEscalationJobId(patientId, incidentId, true);
     const opts: JobOptions = {
       delay: delayMs,
       jobId,
@@ -308,16 +430,24 @@ export class SafeZoneProcessor {
     // Level 2 uses the same job type but with a marker for escalation
     await this.safeZoneQueue.add(
       SAFE_ZONE_ESCALATION_JOB,
-      { patientId, exitedAt: exitedAt.toISOString(), isLevel2: true },
+      { patientId, incidentId, exitedAt: exitedAt.toISOString(), isLevel2: true },
       opts,
     );
-    this.logger.debug(`Scheduled Level 2 escalation for patient ${patientId} in ${delayMs / 60_000} min`);
+    this.logger.debug(
+      `Scheduled Level 2 escalation for patient ${patientId} in ${delayMs / 60_000} min`,
+    );
   }
 
   /** Cancels any pending escalation job for the patient. */
-  private async cancelEscalationJob(patientId: string): Promise<void> {
-    const jobId1 = safeZoneEscalationJobId(patientId);
-    const jobId2 = safeZoneEscalationJobId(patientId) + '-lvl2';
+  private async cancelEscalationJob(
+    patientId: string,
+    incidentId: string | null,
+  ): Promise<void> {
+    if (!incidentId) {
+      return;
+    }
+    const jobId1 = safeZoneEscalationJobId(patientId, incidentId);
+    const jobId2 = safeZoneEscalationJobId(patientId, incidentId, true);
     await Promise.all([
       this.safeZoneQueue.removeJobs(jobId1).catch(() => undefined),
       this.safeZoneQueue.removeJobs(jobId2).catch(() => undefined),
@@ -334,19 +464,27 @@ export class SafeZoneProcessor {
     isEscalation: boolean,
     consentStatus: ConsentStatus,
   ): Promise<void> {
-    const eventType = isEscalation ? 'ZONE_EXIT_ESCALATED' : 'ZONE_EXIT';
+    if (consentStatus === ConsentStatus.REVOKED) {
+      this.logger.warn(
+        `SafeZone notification suppressed for ${patientId}: consent revoked`,
+      );
+      return;
+    }
+
+    const eventType = isEscalation
+      ? ActivityType.ZONE_EXIT_ESCALATED
+      : ActivityType.ZONE_EXIT;
     const title = isEscalation ? 'SafeZone Escalation' : 'SafeZone Exit';
     const body = isEscalation
       ? `Patient has been outside "${zone.name}" for ${ESCALATION_DELAY_MINUTES} minutes — escalating to full circle`
       : `Patient left "${zone.name}" zone (sustained ${SUSTAINED_EXIT_MINUTES} min)`;
 
     // Log audit event
-    await this.activityService.logEvent(
-      patientId,
-      eventType as any,
-      title,
-      { zoneName: zone.name, exitedAt: exitedAt.toISOString(), isEscalation },
-    );
+    await this.activityService.logEvent(patientId, eventType, title, {
+      zoneName: zone.name,
+      exitedAt: exitedAt.toISOString(),
+      isEscalation,
+    });
 
     if (isEscalation) {
       // Level 2: full circle (patient + all approved family + doctors)
@@ -387,11 +525,13 @@ export class SafeZoneProcessor {
   }
 
   private getLevel1DelayMs(isNight: boolean): number {
-    return isNight ? NIGHT_ESCALATION_DELAY_MINUTES * 60_000 : SUSTAINED_EXIT_MINUTES * 60_000;
+    return isNight
+      ? NIGHT_ESCALATION_DELAY_MINUTES * 60_000
+      : SUSTAINED_EXIT_MINUTES * 60_000;
   }
 
   private isNight(date: Date): boolean {
-    const hour = date.getHours();
+    const hour = almatyHour(date);
     return hour >= NIGHT_START_HOUR || hour < NIGHT_END_HOUR;
   }
 }

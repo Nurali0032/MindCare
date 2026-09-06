@@ -63,7 +63,7 @@ interface TaskMutationContext {
   queryKey: readonly unknown[];
 }
 
-export function useTasks(patientId: string | undefined) {
+export function useTasks(patientId: string | null | undefined) {
   return useQuery<Task[], Error>({
     queryKey: taskKeys.byPatient(patientId ?? ''),
     queryFn: async () => {
@@ -73,7 +73,7 @@ export function useTasks(patientId: string | undefined) {
       const { data } = await apiClient.get<BackendTask[]>(`/tasks/${patientId}`);
       return data.map(normalizeTask);
     },
-    enabled: patientId !== undefined && patientId.length > 0,
+    enabled: typeof patientId === 'string' && patientId.length > 0,
   });
 }
 

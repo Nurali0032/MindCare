@@ -5,11 +5,17 @@
  */
 const ALMATY_OFFSET_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+export const ALMATY_TIME_ZONE = 'Asia/Almaty';
 
 /** Inclusive start / exclusive end of one Almaty calendar day, in UTC Dates. */
 export interface DayRange {
   start: Date;
   end: Date;
+}
+
+/** Returns the hour (0–23) at an instant in Almaty local time. */
+export function almatyHour(date: Date): number {
+  return new Date(date.getTime() + ALMATY_OFFSET_MS).getUTCHours();
 }
 
 /**

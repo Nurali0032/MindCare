@@ -8,12 +8,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 
 import { usePatients } from '../../api/hooks/usePatients';
-import { unregisterPushTokenOnBackend } from '../../api/push';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useLogout } from '../../hooks/useLogout';
 import { navigationRef } from '../../navigation/navigationRef';
 import {
   COLORS,
@@ -32,18 +32,17 @@ const RISK_COLORS: Record<RiskLevel, string> = {
 };
 
 export function DoctorDashboardScreen(): JSX.Element {
+  const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
-  const queryClient = useQueryClient();
-  const patientIds =
-    user?.linkedPatientIds ?? (user?.linkedPatientId ? [user.linkedPatientId] : []);
+  const logout = useLogout();
+  const patientIds = Array.isArray(user?.linkedPatientIds)
+    ? user.linkedPatientIds.filter(
+        (id) => typeof id === 'string' && id.length > 0,
+      )
+    : typeof user?.linkedPatientId === 'string' && user.linkedPatientId.length > 0
+      ? [user.linkedPatientId]
+      : [];
   const patients = usePatients(patientIds);
-
-  const handleLogout = (): void => {
-    void unregisterPushTokenOnBackend().catch(() => undefined);
-    logout();
-    void queryClient.clear();
-  };
 
   const renderPatient = ({ item }: { item: Patient }): JSX.Element => (
     <Pressable
@@ -59,13 +58,17 @@ export function DoctorDashboardScreen(): JSX.Element {
         <Ionicons name="person" size={24} color={COLORS.primary} />
       </View>
       <View style={styles.patientInfo}>
-        <Text style={styles.patientName}>{item.name || 'Patient'}</Text>
-        <Text style={styles.patientCaption}>Wandering summary</Text>
+        <Text style={styles.patientName}>
+          {item.name || t('care_alert.patient')}
+        </Text>
+        <Text style={styles.patientCaption}>{t('doctor.wandering_summary')}</Text>
       </View>
       <View
         style={[styles.riskBadge, { backgroundColor: RISK_COLORS[item.riskLevel] }]}
       >
-        <Text style={styles.riskText}>{item.riskLevel}</Text>
+        <Text style={styles.riskText}>
+          {t(`risk.${item.riskLevel.toLowerCase()}`)}
+        </Text>
       </View>
       <Ionicons name="chevron-forward" size={22} color={COLORS.textSecondary} />
     </Pressable>
@@ -75,10 +78,15 @@ export function DoctorDashboardScreen(): JSX.Element {
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Doctor dashboard</Text>
-          <Text style={styles.subtitle}>Approved patients</Text>
+          <Text style={styles.title}>{t('doctor.dashboard')}</Text>
+          <Text style={styles.subtitle}>{t('doctor.approved_patients')}</Text>
         </View>
-        <Pressable onPress={handleLogout} style={styles.logout}>
+        <Pressable
+          onPress={logout}
+          style={styles.logout}
+          accessibilityRole="button"
+          accessibilityLabel={t('settings.logout')}
+        >
           <Ionicons name="log-out-outline" size={26} color={COLORS.danger} />
         </Pressable>
       </View>
@@ -88,7 +96,7 @@ export function DoctorDashboardScreen(): JSX.Element {
         </View>
       ) : patients.isError ? (
         <View style={styles.state}>
-          <Text style={styles.error}>{patients.error.message}</Text>
+          <Text style={styles.error}>{t('errors.server_error')}</Text>
         </View>
       ) : (
         <FlatList
@@ -97,7 +105,7 @@ export function DoctorDashboardScreen(): JSX.Element {
           renderItem={renderPatient}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={styles.empty}>No approved patients yet.</Text>
+            <Text style={styles.empty}>{t('doctor.no_approved_patients')}</Text>
           }
         />
       )}

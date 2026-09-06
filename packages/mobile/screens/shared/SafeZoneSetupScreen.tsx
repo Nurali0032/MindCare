@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   type GestureResponderEvent,
@@ -13,6 +13,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView, { Circle, Marker, type MapPressEvent } from 'react-native-maps';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
+import * as ExpoLocation from 'expo-location';
 
 import { useSafeZone, useSaveSafeZone } from '../../api/hooks/useSafeZone';
 import { usePatientLocation } from '../../api/hooks/useLocation';
@@ -29,47 +31,140 @@ import {
   SIZES,
 } from '../../constants';
 import type { RootStackParamList } from '../../navigation/types';
+import { useAuthStore } from '../../store/useAuthStore';
+import { radiusFromTrackPageX } from '../../utils/safezoneSlider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SafeZoneSetup'>;
 const MIN_RADIUS = 50;
 const MAX_RADIUS = 2000;
+const DEFAULT_RADIUS = 500;
+const DEFAULT_CENTER = {
+  latitude: 51.1694,
+  longitude: 71.4491,
+};
 
 export function SafeZoneSetupScreen({ route, navigation }: Props): JSX.Element {
+  const { t } = useTranslation();
   const { patientId } = route.params;
+  const role = useAuthStore((state) => state.user?.role);
   const zone = useSafeZone(patientId);
   const locations = usePatientLocation(patientId);
   const save = useSaveSafeZone();
   const latest = locations.data?.[locations.data.length - 1];
-  const [center, setCenter] = useState({
-    latitude: 51.1694,
-    longitude: 71.4491,
-  });
-  const [radius, setRadius] = useState(500);
-  const [trackWidth, setTrackWidth] = useState(1);
-  const [initialized, setInitialized] = useState(false);
+  const [center, setCenter] = useState(DEFAULT_CENTER);
+  const [radius, setRadius] = useState(DEFAULT_RADIUS);
+  const hasInitializedRef = useRef(false);
+  const hasUnsavedEditsRef = useRef(false);
+  const sliderTrackWidthRef = useRef(1);
 
   useEffect(() => {
-    if (initialized) return;
+    if (
+      hasInitializedRef.current ||
+      hasUnsavedEditsRef.current ||
+      zone.isLoading ||
+      zone.isFetching ||
+      locations.isLoading ||
+      locations.isFetching
+    ) {
+      return undefined;
+    }
+
     if (zone.data) {
       setCenter({
         latitude: zone.data.centerLat,
         longitude: zone.data.centerLng,
       });
       setRadius(zone.data.radiusMeters);
-      setInitialized(true);
-    } else if (!zone.isLoading && latest) {
-      setCenter({ latitude: latest.latitude, longitude: latest.longitude });
-      setInitialized(true);
+      hasInitializedRef.current = true;
+      return undefined;
     }
-  }, [initialized, latest, zone.data, zone.isLoading]);
 
-  const changeRadiusFromX = (x: number): void => {
-    const ratio = Math.min(1, Math.max(0, x / trackWidth));
-    setRadius(Math.round((MIN_RADIUS + ratio * (MAX_RADIUS - MIN_RADIUS)) / 10) * 10);
+    let cancelled = false;
+    const initializeNewZone = async (): Promise<void> => {
+      let initialCenter = latest
+        ? { latitude: latest.latitude, longitude: latest.longitude }
+        : DEFAULT_CENTER;
+
+      // A patient creating their first zone should start at the device's
+      // current position. Caregivers must use the patient's recorded position,
+      // not the caregiver device's GPS location.
+      if (role === 'PATIENT') {
+        try {
+          const currentPermission =
+            await ExpoLocation.getForegroundPermissionsAsync();
+          const permission = currentPermission.granted
+            ? currentPermission
+            : await ExpoLocation.requestForegroundPermissionsAsync();
+          if (permission.granted) {
+            const current = await ExpoLocation.getCurrentPositionAsync({
+              accuracy: ExpoLocation.LocationAccuracy.Balanced,
+            });
+            initialCenter = {
+              latitude: current.coords.latitude,
+              longitude: current.coords.longitude,
+            };
+          }
+        } catch {
+          // The latest backend location (or Almaty fallback) remains usable.
+        }
+      }
+
+      if (cancelled || hasUnsavedEditsRef.current) {
+        return;
+      }
+      setCenter(initialCenter);
+      setRadius(DEFAULT_RADIUS);
+      hasInitializedRef.current = true;
+    };
+
+    void initializeNewZone();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    latest,
+    locations.isFetching,
+    locations.isLoading,
+    role,
+    zone.data,
+    zone.isFetching,
+    zone.isLoading,
+  ]);
+
+  const updateCenter = (nextCenter: typeof center): void => {
+    hasUnsavedEditsRef.current = true;
+    setCenter(nextCenter);
   };
+
+  const updateRadius = (nextRadius: number): void => {
+    hasUnsavedEditsRef.current = true;
+    setRadius(nextRadius);
+  };
+
+  const applyRadiusFromTrackX = (trackX: number): void => {
+    updateRadius(
+      radiusFromTrackPageX(
+        trackX,
+        0,
+        sliderTrackWidthRef.current,
+        MIN_RADIUS,
+        MAX_RADIUS,
+        10,
+      ),
+    );
+  };
+
   const handleSliderGesture = (event: GestureResponderEvent): void => {
-    changeRadiusFromX(event.nativeEvent.locationX);
+    applyRadiusFromTrackX(event.nativeEvent.locationX);
   };
+
+  const mapCenter =
+    Number.isFinite(center.latitude) && Number.isFinite(center.longitude)
+      ? center
+      : DEFAULT_CENTER;
+  const circleRadius = Number.isFinite(radius)
+    ? Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, radius))
+    : DEFAULT_RADIUS;
 
   const saveZone = (): void => {
     save.mutate(
@@ -78,12 +173,12 @@ export function SafeZoneSetupScreen({ route, navigation }: Props): JSX.Element {
         centerLat: center.latitude,
         centerLng: center.longitude,
         radiusMeters: radius,
-        name: zone.data?.name ?? 'Home',
+        name: zone.data?.name ?? t('safezone.default_name'),
         existing: zone.data !== null && zone.data !== undefined,
       },
       {
         onSuccess: () => {
-          showToast('SafeZone saved');
+          showToast(t('safezone.saved'));
           navigation.goBack();
         },
         onError: (error) => showToast(error.message),
@@ -106,8 +201,8 @@ export function SafeZoneSetupScreen({ route, navigation }: Props): JSX.Element {
           <Ionicons name="arrow-back" size={26} color={COLORS.text} />
         </Pressable>
         <View>
-          <Text style={styles.title}>SafeZone setup</Text>
-          <Text style={styles.subtitle}>Drag the pin or tap the map</Text>
+          <Text style={styles.title}>{t('safezone.setup_title')}</Text>
+          <Text style={styles.subtitle}>{t('safezone.setup_hint')}</Text>
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
@@ -115,42 +210,57 @@ export function SafeZoneSetupScreen({ route, navigation }: Props): JSX.Element {
           <MapView
             style={styles.map}
             region={{
-              ...center,
+              ...mapCenter,
               latitudeDelta: REGION_LATITUDE_DELTA,
               longitudeDelta: REGION_LONGITUDE_DELTA,
             }}
-            onPress={(event: MapPressEvent) => setCenter(event.nativeEvent.coordinate)}
+            onPress={(event: MapPressEvent) =>
+              updateCenter(event.nativeEvent.coordinate)
+            }
           >
             <Circle
-              center={center}
-              radius={radius}
+              center={mapCenter}
+              radius={circleRadius}
               fillColor="rgba(19, 23, 234, 0.12)"
               strokeColor={COLORS.primary}
               strokeWidth={2}
+              zIndex={1}
             />
             <Marker
               draggable
-              coordinate={center}
-              onDragEnd={(event) => setCenter(event.nativeEvent.coordinate)}
+              coordinate={mapCenter}
+              zIndex={2}
+              onDragEnd={(event) => updateCenter(event.nativeEvent.coordinate)}
             />
           </MapView>
         </View>
 
         <View style={styles.card}>
           <View style={styles.radiusRow}>
-            <Text style={styles.sectionTitle}>Radius</Text>
-            <Text style={styles.radiusValue}>{radius} m</Text>
+            <Text style={styles.sectionTitle}>{t('safezone.radius')}</Text>
+            <Text style={styles.radiusValue}>
+              {t('units.meters', { value: radius })}
+            </Text>
           </View>
           <View
             style={styles.sliderTrack}
-            onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+            onLayout={(event) => {
+              sliderTrackWidthRef.current = Math.max(
+                event.nativeEvent.layout.width,
+                1,
+              );
+            }}
             onStartShouldSetResponder={() => true}
+            onMoveShouldSetResponder={() => true}
             onResponderGrant={handleSliderGesture}
             onResponderMove={handleSliderGesture}
+            onResponderTerminationRequest={() => false}
             accessibilityRole="adjustable"
+            accessibilityLabel={t('safezone.radius')}
             accessibilityValue={{ min: MIN_RADIUS, max: MAX_RADIUS, now: radius }}
           >
             <View
+              pointerEvents="none"
               style={[
                 styles.sliderFill,
                 {
@@ -159,6 +269,7 @@ export function SafeZoneSetupScreen({ route, navigation }: Props): JSX.Element {
               ]}
             />
             <View
+              pointerEvents="none"
               style={[
                 styles.sliderThumb,
                 {
@@ -168,21 +279,25 @@ export function SafeZoneSetupScreen({ route, navigation }: Props): JSX.Element {
             />
           </View>
           <View style={styles.sliderLabels}>
-            <Text style={styles.hint}>50 m</Text>
-            <Text style={styles.hint}>2 km</Text>
+            <Text style={styles.hint}>{t('units.meters', { value: 50 })}</Text>
+            <Text style={styles.hint}>{t('units.kilometers', { value: 2 })}</Text>
           </View>
           <View style={styles.adjustRow}>
             <Pressable
-              onPress={() => setRadius(Math.max(MIN_RADIUS, radius - 50))}
+              onPress={() => updateRadius(Math.max(MIN_RADIUS, radius - 50))}
               style={styles.adjustButton}
             >
-              <Text style={styles.adjustLabel}>− 50 m</Text>
+              <Text style={styles.adjustLabel}>
+                − {t('units.meters', { value: 50 })}
+              </Text>
             </Pressable>
             <Pressable
-              onPress={() => setRadius(Math.min(MAX_RADIUS, radius + 50))}
+              onPress={() => updateRadius(Math.min(MAX_RADIUS, radius + 50))}
               style={styles.adjustButton}
             >
-              <Text style={styles.adjustLabel}>+ 50 m</Text>
+              <Text style={styles.adjustLabel}>
+                + {t('units.meters', { value: 50 })}
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -191,11 +306,13 @@ export function SafeZoneSetupScreen({ route, navigation }: Props): JSX.Element {
           disabled={save.isPending}
           onPress={saveZone}
           style={styles.saveButton}
+          accessibilityRole="button"
+          accessibilityLabel={t('safezone.save')}
         >
           {save.isPending ? (
             <ActivityIndicator color={COLORS.white} />
           ) : (
-            <Text style={styles.saveLabel}>Save SafeZone</Text>
+            <Text style={styles.saveLabel}>{t('safezone.save')}</Text>
           )}
         </Pressable>
       </ScrollView>

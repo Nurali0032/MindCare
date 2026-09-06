@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { apiClient } from '../client';
+import { ApiRequestError, apiClient } from '../client';
 import {
   ACTIVITY_PAGE_SIZE,
   ACTIVITY_REFETCH_INTERVAL_MS,
@@ -12,7 +12,7 @@ export const activityKeys = {
     [...activityKeys.all, patientId, page] as const,
 };
 
-export function useActivityFeed(patientId: string | undefined, page = 1) {
+export function useActivityFeed(patientId: string | null | undefined, page = 1) {
   return useQuery<Paginated<ActivityEvent>, Error>({
     queryKey: activityKeys.feed(patientId ?? '', page),
     queryFn: async () => {
@@ -21,12 +21,20 @@ export function useActivityFeed(patientId: string | undefined, page = 1) {
       }
       const { data } = await apiClient.get<Paginated<ActivityEvent>>(
         `/activity/${patientId}`,
-        { params: { page, pageSize: ACTIVITY_PAGE_SIZE } },
+        { params: { page, limit: ACTIVITY_PAGE_SIZE } },
       );
       return data;
     },
-    enabled: patientId !== undefined && patientId.length > 0,
-    refetchInterval: ACTIVITY_REFETCH_INTERVAL_MS,
+    enabled: typeof patientId === 'string' && patientId.length > 0,
+    refetchInterval: (query) => {
+      const error = query.state.error;
+      return error instanceof ApiRequestError &&
+        error.status !== undefined &&
+        error.status >= 400 &&
+        error.status < 500
+        ? false
+        : ACTIVITY_REFETCH_INTERVAL_MS;
+    },
     placeholderData: keepPreviousData,
   });
 }

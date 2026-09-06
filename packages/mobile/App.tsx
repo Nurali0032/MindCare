@@ -6,6 +6,7 @@ import {
   DEFAULT_QUERY_STALE_TIME_MS,
   QUERY_RETRY_COUNT,
 } from './constants';
+import { isRetryableApiError } from './api/client';
 import { RootNavigator } from './navigation/RootNavigator';
 
 export default function App(): JSX.Element {
@@ -14,7 +15,9 @@ export default function App(): JSX.Element {
       new QueryClient({
         defaultOptions: {
           queries: {
-            retry: QUERY_RETRY_COUNT,
+            retry: (failureCount, error) =>
+              failureCount < QUERY_RETRY_COUNT &&
+              isRetryableApiError(error),
             staleTime: DEFAULT_QUERY_STALE_TIME_MS,
           },
         },

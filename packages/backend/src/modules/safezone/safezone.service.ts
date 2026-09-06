@@ -1,10 +1,14 @@
-import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { ConsentStatus, Prisma, SafeZone } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { mapPrismaError } from '../../common/utils/prisma-error.util';
 import {
   CreateSafeZoneDto,
   PatientSoftNotificationResponse,
@@ -70,6 +74,7 @@ export class SafeZoneService {
       select: {
         consentStatus: true,
         safeZoneState: true,
+        safeZoneIncidentId: true,
         safeZoneExitedAt: true,
       },
     });
@@ -78,7 +83,9 @@ export class SafeZoneService {
       throw new ConflictException('Patient no longer exists');
     }
     if (patient.consentStatus !== ConsentStatus.PATIENT) {
-      throw new ForbiddenException('Patient check-in responses require patient consent status');
+      throw new ForbiddenException(
+        'Patient check-in responses require patient consent status',
+      );
     }
     if (patient.safeZoneState !== 'EXITED' || !patient.safeZoneExitedAt) {
       throw new ConflictException('There is no active SafeZone check-in to answer');
@@ -100,7 +107,7 @@ export class SafeZoneService {
           respondedAt: respondedAt.toISOString(),
         },
       );
-      await this.cancelLevel2Escalation(patientId);
+      await this.cancelLevel2Escalation(patientId, patient.safeZoneIncidentId);
       return { response, escalated: false };
     }
 
@@ -110,7 +117,7 @@ export class SafeZoneService {
       where: { id: patientId },
       data: { safeZoneState: 'ESCALATED', safeZoneAcknowledgedAt: respondedAt },
     });
-    await this.cancelLevel2Escalation(patientId);
+    await this.cancelLevel2Escalation(patientId, patient.safeZoneIncidentId);
     await this.activityService.triggerSos(patientId, {
       source: 'SAFEZONE_SOFT_NOTIFICATION',
       response: 'NEED_HELP',
@@ -121,9 +128,15 @@ export class SafeZoneService {
     return { response, escalated: true };
   }
 
-  private async cancelLevel2Escalation(patientId: string): Promise<void> {
+  private async cancelLevel2Escalation(
+    patientId: string,
+    incidentId: string | null,
+  ): Promise<void> {
+    if (!incidentId) {
+      return;
+    }
     await this.safeZoneQueue
-      .removeJobs(`${safeZoneEscalationJobId(patientId)}-lvl2`)
+      .removeJobs(safeZoneEscalationJobId(patientId, incidentId, true))
       .catch((error: unknown) => {
         this.logger.warn(
           `Could not cancel Level 2 SafeZone job for ${patientId}: ${
@@ -147,7 +160,10 @@ export class SafeZoneService {
     };
   }
 
-  async create(patientId: string, dto: CreateSafeZoneDto): Promise<SafeZoneResponseDto> {
+  async create(
+    patientId: string,
+    dto: CreateSafeZoneDto,
+  ): Promise<SafeZoneResponseDto> {
     const existing = await this.prisma.safeZone.findUnique({ where: { patientId } });
     if (existing) {
       throw new Error('SafeZone already exists for this patient — use PATCH to update');
@@ -173,7 +189,10 @@ export class SafeZoneService {
     return zone ? this.toResponse(zone) : null;
   }
 
-  async update(patientId: string, dto: UpdateSafeZoneDto): Promise<SafeZoneResponseDto> {
+  async update(
+    patientId: string,
+    dto: UpdateSafeZoneDto,
+  ): Promise<SafeZoneResponseDto> {
     const data: Prisma.SafeZoneUpdateInput = {};
 
     if (dto.centerLat !== undefined) data.centerLat = dto.centerLat;

@@ -9,8 +9,6 @@ import {
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient } from '@tanstack/react-query';
-import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   COLORS,
@@ -22,11 +20,10 @@ import {
   SIZES,
 } from '../../constants';
 import { useAuthStore } from '../../store/useAuthStore';
-import { unregisterPushTokenOnBackend } from '../../api/push';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { LanguageSelector } from '../../components/LanguageSelector';
+import { useLogout } from '../../hooks/useLogout';
 import type { UserRole } from '../../types';
-import type { FamilyTabParamList } from '../../navigation/types';
 
 const ROLE_LABEL_KEYS: Record<UserRole, string> = {
   PATIENT: 'auth.role_patient',
@@ -34,13 +31,10 @@ const ROLE_LABEL_KEYS: Record<UserRole, string> = {
   DOCTOR: 'auth.role_doctor',
 };
 
-type SettingsScreenProps = BottomTabScreenProps<FamilyTabParamList, 'Settings'>;
-
-export function SettingsScreen(_props: SettingsScreenProps): JSX.Element {
+export function SettingsScreen(): JSX.Element {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
+  const logout = useLogout();
 
   const handleLogout = useCallback(() => {
     Alert.alert(
@@ -51,16 +45,12 @@ export function SettingsScreen(_props: SettingsScreenProps): JSX.Element {
         {
           text: t('settings.logout'),
           style: 'destructive',
-          onPress: () => {
-            void unregisterPushTokenOnBackend().catch(() => undefined);
-            logout();
-            void queryClient.clear();
-          },
+          onPress: logout,
         },
       ],
       { cancelable: true },
     );
-  }, [t, user?.name, logout, queryClient]);
+  }, [t, user?.name, logout]);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>

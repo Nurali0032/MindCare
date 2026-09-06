@@ -1,14 +1,20 @@
 import type { JSX } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
+  Animated,
+  AppState,
+  Easing,
   Linking,
+  type LayoutChangeEvent,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -28,16 +34,82 @@ import type { FamilyMember } from '../types';
 interface SOSButtonProps {
   contacts: FamilyMember[];
   patientId?: string | null;
+  onLayout?: (event: LayoutChangeEvent) => void;
 }
+
+const SOS_HOLD_MS = 3000;
 
 export function SOSButton({
   contacts,
   patientId,
+  onLayout,
 }: SOSButtonProps): JSX.Element {
   const { t } = useTranslation();
   const soundRef = useRef<AudioPlayer | null>(null);
   const [isCalling, setIsCalling] = useState(false);
   const triggerSos = useTriggerSos();
+  const progress = useRef(new Animated.Value(0)).current;
+  const holdingRef = useRef(false);
+  const [isHolding, setIsHolding] = useState(false);
+  const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
+  const disabled = isCalling || triggerSos.isPending;
+
+  const cancelHold = useCallback(() => {
+    holdingRef.current = false;
+    progress.stopAnimation();
+    progress.setValue(0);
+    setIsHolding(false);
+  }, [progress]);
+
+  useFocusEffect(useCallback(() => cancelHold, [cancelHold]));
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') cancelHold();
+    });
+    return () => subscription.remove();
+  }, [cancelHold]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let changed = false;
+    const subscription = AccessibilityInfo.addEventListener(
+      'screenReaderChanged',
+      (enabled) => {
+        changed = true;
+        cancelHold();
+        setScreenReaderEnabled(enabled);
+      },
+    );
+    void AccessibilityInfo.isScreenReaderEnabled()
+      .then((enabled) => {
+        if (!cancelled && !changed) setScreenReaderEnabled(enabled);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      subscription.remove();
+    };
+  }, [cancelHold]);
+
+  useEffect(() => {
+    if (disabled) cancelHold();
+  }, [cancelHold, disabled]);
+
+  const startHold = (): void => {
+    if (disabled || screenReaderEnabled || holdingRef.current) return;
+    holdingRef.current = true;
+    setIsHolding(true);
+    progress.setValue(0);
+    // Animation is feedback only. Pressable owns the hold timer and cancels
+    // it when the finger leaves the target or the responder is interrupted.
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: SOS_HOLD_MS,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    }).start();
+  };
 
   useEffect(() => {
     void setAudioModeAsync({ playsInSilentMode: true }).catch(
@@ -105,20 +177,76 @@ export function SOSButton({
     requestConfirmation();
   }, [requestConfirmation]);
 
+  const completeHold = (): void => {
+    if (!holdingRef.current || disabled || screenReaderEnabled) return;
+    cancelHold();
+    handlePress();
+  };
+
+  const openAccessibleConfirmation = (): void => {
+    if (disabled) return;
+    cancelHold();
+    requestConfirmation();
+  };
+
   return (
-    <View pointerEvents="box-none" style={styles.wrapper}>
+    <View pointerEvents="box-none" style={styles.wrapper} onLayout={onLayout}>
       <Pressable
-        onPress={handlePress}
-        disabled={isCalling}
+        testID="sos-hold-button"
+        onPressIn={startHold}
+        onPressOut={cancelHold}
+        onLongPress={completeHold}
+        delayLongPress={SOS_HOLD_MS}
+        onPress={screenReaderEnabled ? openAccessibleConfirmation : undefined}
+        disabled={disabled}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={t('sos.button')}
+        accessibilityHint={t(
+          screenReaderEnabled ? 'sos.confirm_hint' : 'sos.hold_hint',
+        )}
+        accessibilityState={{ disabled, busy: disabled }}
       >
-        {isCalling ? (
+        {disabled ? (
           <ActivityIndicator size="small" color={COLORS.white} />
         ) : (
-          <Text style={styles.label}>{t('sos.button')}</Text>
+          <>
+            <Text style={styles.label}>{t('sos.button')}</Text>
+            <Text style={styles.hint}>
+              {t(
+                screenReaderEnabled
+                  ? 'sos.confirm_hint'
+                  : isHolding
+                    ? 'sos.keep_holding'
+                    : 'sos.hold_to_confirm',
+              )}
+            </Text>
+          </>
         )}
+        <View pointerEvents="none" accessible={false} style={styles.progressTrack}>
+          <Animated.View
+            testID="sos-hold-progress"
+            style={[
+              styles.progressFill,
+              {
+                width: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['0%', '100%'],
+                }),
+              },
+            ]}
+          />
+        </View>
+      </Pressable>
+      <Pressable
+        onPress={openAccessibleConfirmation}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityHint={t('sos.confirm_hint')}
+        accessibilityState={{ disabled }}
+        style={styles.alternative}
+      >
+        <Text style={styles.alternativeLabel}>{t('sos.cannot_hold')}</Text>
       </Pressable>
     </View>
   );
@@ -132,11 +260,43 @@ const styles = StyleSheet.create({
     bottom: SPACING.LG,
   },
   button: {
-    height: SIZES.SOS_HEIGHT,
+    minHeight: SIZES.SOS_HEIGHT,
+    paddingHorizontal: SPACING.MD,
+    paddingVertical: SPACING.MD,
     borderRadius: RADIUS.LG,
     backgroundColor: COLORS.danger,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  hint: {
+    color: COLORS.white,
+    fontSize: FONTS.SM,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  progressTrack: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  progressFill: { height: '100%', backgroundColor: COLORS.white },
+  alternative: {
+    minHeight: SIZES.TOUCH_TARGET_MIN,
+    padding: SPACING.SM,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.background,
+    borderRadius: RADIUS.MD,
+  },
+  alternativeLabel: {
+    color: COLORS.text,
+    fontSize: FONTS.SM,
+    textAlign: 'center',
+    textDecorationLine: 'underline',
   },
   pressed: {
     opacity: 0.85,
@@ -145,5 +305,6 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: FONTS.BUTTON,
     fontWeight: 'bold',
+    textAlign: 'center',
   },
 });
